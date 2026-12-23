@@ -1,0 +1,179 @@
+"""Seller models aligned with the ShareBondhon ERD."""
+
+from django.conf import settings
+from django.db import models
+
+from core.models import UUIDModel
+
+
+class SellerProfile(UUIDModel):
+    """Seller shop profile mapped to seller_profiles table."""
+
+    class BusinessType(models.TextChoices):
+        INDIVIDUAL = "INDIVIDUAL", "Individual"
+        SHOP = "SHOP", "Shop"
+        PHARMACY = "PHARMACY", "Pharmacy"
+        ORGANIZATION = "ORGANIZATION", "Organization"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+        SUSPENDED = "SUSPENDED", "Suspended"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="seller_profile",
+    )
+    business_address = models.ForeignKey(
+        "addresses.Address",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="seller_businesses",
+    )
+    shop_name = models.CharField(max_length=200)
+    shop_slug = models.SlugField(max_length=220, unique=True)
+    shop_description = models.TextField(blank=True, default="")
+    business_type = models.CharField(
+        max_length=30,
+        choices=BusinessType.choices,
+        default=BusinessType.INDIVIDUAL,
+    )
+    seller_status = models.CharField(
+        max_length=30,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    applied_at = models.DateTimeField(auto_now_add=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        "accounts.ManagerProfile",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="approved_sellers",
+    )
+
+    class Meta:
+        db_table = "seller_profiles"
+        ordering = ["-applied_at"]
+
+    def __str__(self):
+        return f"{self.shop_name} ({self.seller_status})"
+
+
+class SellerDocument(UUIDModel):
+    """Private verification document references (seller_documents table)."""
+
+    class DocumentType(models.TextChoices):
+        NID = "NID", "National ID"
+        TRADE_LICENSE = "TRADE_LICENSE", "Trade License"
+        DRUG_LICENSE = "DRUG_LICENSE", "Drug License"
+        TIN = "TIN", "TIN Certificate"
+        OTHER = "OTHER", "Other"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        VERIFIED = "VERIFIED", "Verified"
+        REJECTED = "REJECTED", "Rejected"
+
+    seller = models.ForeignKey(
+        SellerProfile,
+        on_delete=models.CASCADE,
+        related_name="documents",
+    )
+    verified_by = models.ForeignKey(
+        "accounts.ManagerProfile",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="verified_seller_documents",
+    )
+    document_type = models.CharField(max_length=40, choices=DocumentType.choices)
+    private_file_key = models.TextField()
+    document_number_masked = models.CharField(max_length=80, blank=True, default="")
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "seller_documents"
+        ordering = ["-uploaded_at"]
+
+    def __str__(self):
+        return f"{self.seller.shop_name} - {self.document_type} ({self.status})"
+
+
+class SellerVerification(UUIDModel):
+    """Seller verification workflow records (seller_verifications table)."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    seller = models.ForeignKey(
+        SellerProfile,
+        on_delete=models.CASCADE,
+        related_name="verifications",
+    )
+    reviewed_by = models.ForeignKey(
+        "accounts.ManagerProfile",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_seller_verifications",
+    )
+    verification_type = models.CharField(max_length=40)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    review_notes = models.TextField(blank=True, default="")
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "seller_verifications"
+        ordering = ["-submitted_at"]
+
+    def __str__(self):
+        return f"{self.seller.shop_name} - {self.verification_type} ({self.status})"
+
+
+class SellerStatusHistory(UUIDModel):
+    """Audit history of seller status transitions (seller_status_history table)."""
+
+    seller = models.ForeignKey(
+        SellerProfile,
+        on_delete=models.CASCADE,
+        related_name="status_history",
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="seller_status_changes",
+    )
+    old_status = models.CharField(max_length=30, blank=True, default="")
+    new_status = models.CharField(max_length=30)
+    reason = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "seller_status_history"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.seller.shop_name}: {self.old_status or 'NEW'} -> {self.new_status}"
