@@ -53,12 +53,18 @@ class PaymentVerifyView(APIView):
         ).first()
         if not payment:
             return Response({"detail": "Payment not found."}, status=status.HTTP_404_NOT_FOUND)
+        provider_tx_id = serializer.validated_data["provider_transaction_id"].strip()
+        if PaymentTransaction.objects.filter(provider_transaction_id=provider_tx_id).exists():
+            return Response(
+                {"provider_transaction_id": "This transaction ID has already been recorded."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         payment.status = Payment.Status.PAID
         payment.paid_at = timezone.now()
         payment.save(update_fields=["status", "paid_at"])
         PaymentTransaction.objects.create(
             payment=payment,
-            provider_transaction_id=serializer.validated_data["provider_transaction_id"],
+            provider_transaction_id=provider_tx_id,
             transaction_type="CAPTURE",
             amount=payment.amount,
             status="SUCCESS",

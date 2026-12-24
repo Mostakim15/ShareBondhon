@@ -19,6 +19,20 @@ class CommissionRateSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "category_name"]
 
+    def validate_rate(self, value):
+        if value < 0 or value > 100:
+            raise serializers.ValidationError("Commission rate must be between 0 and 100.")
+        return value
+
+    def validate(self, attrs):
+        start = attrs.get("effective_from")
+        end = attrs.get("effective_until")
+        if start and end and end <= start:
+            raise serializers.ValidationError(
+                {"effective_until": "effective_until must be after effective_from."}
+            )
+        return attrs
+
 
 class CommissionTransactionSerializer(serializers.ModelSerializer):
     shop_name = serializers.CharField(source="seller.shop_name", read_only=True)

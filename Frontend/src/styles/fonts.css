@@ -1,0 +1,21 @@
+/* ============================================================================
+   বাংলা ফন্ট সেটআপ (Bangla & English Typography Setup)
+   ----------------------------------------------------------------------------
+   আলিনুর নক্ষত্র (Alinur Nakkhatra) ফন্টটি নিচের ফোল্ডারে রাখো:
+     Frontend/public/fonts/AlinurNakkhatra.woff2
+     Frontend/public/fonts/AlinurNakkhatra.ttf
+
+   ফাইলটি রাখা মাত্রই বড় হেডিং, হিরো ব্যানারের স্লোগান ও ব্র্যান্ড টাইটেলে
+   স্বয়ংক্রিয়ভাবে আলিনুর নক্ষত্র ফন্ট লোড হবে। না থাকা পর্যন্ত fallback হিসেবে
+   Google Font 'Hind Siliguri' ব্যবহার হবে।
+   ============================================================================ */
+
+@font-face {
+  font-family: "Alinur Nakkhatra";
+  src:
+    url("/fonts/AlinurNakkhatra.woff2") format("woff2"),
+    url("/fonts/AlinurNakkhatra.ttf") format("truetype");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}

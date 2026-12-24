@@ -1,0 +1,8 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Local environment files (never commit live domain/secret overrides)
+.env
+.env.local
+.env.*.local

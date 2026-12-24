@@ -1,0 +1,79 @@
+// প্রোডাক্ট নরম্যালাইজার — ব্যাকএন্ডের যেকোনো ক্যাটাগরি/ডিটেইলস UI কার্ড ফরম্যাটে আনে
+
+import { conditionToBangla, extractExpiryYear } from "../utils/format";
+import { productsApi } from "./endpoints";
+import { unwrapList } from "./apiClient";
+
+export function normalizeProduct(item) {
+  const catName = String(item.category_name || "").toLowerCase();
+  let categoryKey = "SECONDHAND";
+  if (catName.includes("medicine") || catName.includes("ওষুধ") || item.medicine_details) {
+    categoryKey = "MEDICINE";
+  } else if (catName.includes("book") || catName.includes("বই") || item.book_details) {
+    categoryKey = "BOOKS";
+  } else if (catName.includes("cloth") || catName.includes("কাপড়") || item.clothing_details) {
+    categoryKey = "CLOTHES";
+  } else if (item.condition && item.condition !== "NEW") {
+    categoryKey = "SECONDHAND";
+  }
+
+  let statusChip = `কন্ডিশন: ${conditionToBangla(item.condition)}`;
+  if (item.medicine_details?.expiry_date) {
+    const year = extractExpiryYear(item.medicine_details.expiry_date);
+    statusChip = year ? `মেয়াদ: ${year}` : "যাচাইকৃত ওষুধ";
+  }
+
+  return {
+    id: item.id,
+    isLive: true,
+    categoryKey,
+    categoryName: item.category_name,
+    subcategoryName: item.subcategory_name,
+    sellerId: item.seller_id,
+    title: item.title,
+    sellerName: item.shop_name || "শেয়ারবন্ধন বিক্রেতা",
+    price: Number(item.price || 0),
+    originalPrice: null,
+    discountText: null,
+    stock: Number(item.available_quantity ?? 0),
+    condition: item.condition,
+    statusChip,
+    description: item.description || "",
+    images: item.images || [],
+    medicineDetails: item.medicine_details
+      ? {
+          genericName: item.medicine_details.generic_name,
+          manufacturer: item.medicine_details.manufacturer,
+          batchNumber: item.medicine_details.batch_number,
+          expiryDate: item.medicine_details.expiry_date,
+          strength: item.medicine_details.strength,
+          dosageForm: item.medicine_details.dosage_form,
+          prescriptionRequired: item.medicine_details.prescription_required,
+        }
+      : null,
+    bookDetails: item.book_details
+      ? {
+          author: item.book_details.author,
+          publisher: item.book_details.publisher,
+          isbn: item.book_details.isbn,
+          edition: item.book_details.edition,
+          language: item.book_details.language,
+          pages: item.book_details.pages,
+        }
+      : null,
+    clothingDetails: item.clothing_details
+      ? {
+          size: item.clothing_details.size,
+          color: item.clothing_details.color,
+          material: item.clothing_details.material,
+          gender: item.clothing_details.gender,
+          fitType: item.clothing_details.fit_type,
+        }
+      : null,
+  };
+}
+
+export async function fetchPublishedProducts(params = { page_size: 100 }) {
+  const data = await productsApi.list(params);
+  return unwrapList(data).map(normalizeProduct);
+}

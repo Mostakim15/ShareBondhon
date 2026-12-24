@@ -1,0 +1,165 @@
+/* ============================================================================
+   শেয়ারবন্ধন মার্ট — মাস্টার কালার প্যালেট (60-30-10 রুল)
+   ============================================================================ */
+
+:root {
+  /* ৬০% ব্যাকগ্রাউন্ড (Soft Off-White & Pure White) */
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1f5f9;
+
+  /* ৩০% ব্র্যান্ড ও নেভিগেশন (Deep Teal / Slate Green) */
+  --color-primary: #0f766e;
+  --color-primary-hover: #115e59;
+  --color-primary-dark: #0b4f4a;
+  --color-primary-soft: #ccfbf1;
+  --color-primary-tint: #f0fdfa;
+
+  /* ১০% অ্যাকশন বাটন / CTA (Warm Terracotta / Burnt Orange) */
+  --color-cta: #ea580c;
+  --color-cta-hover: #c2410c;
+  --color-cta-soft: #ffedd5;
+
+  /* টেক্সট ও বর্ডার */
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --color-text-subtle: #64748b;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  /* ক্যাটাগরি ব্যাজ কালার */
+  --badge-medicine-bg: #e0f2fe;
+  --badge-medicine-text: #0369a1;
+  --badge-books-bg: #fef3c7;
+  --badge-books-text: #b45309;
+  --badge-clothes-bg: #f3e8ff;
+  --badge-clothes-text: #7e22ce;
+  --badge-secondhand-bg: #dcfce7;
+  --badge-secondhand-text: #15803d;
+
+  /* ফন্ট ফ্যামিলি */
+  --font-display: "Alinur Nakkhatra", "Hind Siliguri", "Inter", sans-serif;
+  --font-body: "Hind Siliguri", "Inter", system-ui, -apple-system, sans-serif;
+  --font-latin: "Inter", "Hind Siliguri", system-ui, sans-serif;
+
+  /* বাংলা যুক্তাক্ষর পরিষ্কার রাখার জন্য */
+  --line-height-bn: 1.65;
+
+  /* স্পেসিং, রেডিয়াস ও শ্যাডো */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07);
+  --shadow-lg: 0 18px 42px rgba(15, 23, 42, 0.14);
+  --shadow-teal: 0 14px 30px rgba(15, 118, 110, 0.22);
+
+  --container-max: 1280px;
+  --header-height: 74px;
+  --transition: 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* বেস রিসেট */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: var(--line-height-bn);
+  color: var(--color-text);
+  background-color: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  line-height: 1.38;
+  color: var(--color-text);
+}
+
+p {
+  margin: 0;
+  line-height: var(--line-height-bn);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* সংখ্যা ও মুদ্রার ফন্ট: বাংলা মোডে Noto Sans Bengali (১, ০, ২-৯ ও ৳ সবচেয়ে পরিষ্কার), ইংরেজিতে Inter */
+.numeric {
+  font-family: "Noto Sans Bengali", "Hind Siliguri", "Inter", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lang="bn"] .numeric,
+html[data-lang="bn"] .cart-badge,
+html[data-lang="bn"] .hero-stat-value,
+html[data-lang="bn"] .kpi-value,
+html[data-lang="bn"] .qty-value,
+html[data-lang="bn"] .price-current,
+html[data-lang="bn"] .price-old,
+html[data-lang="bn"] .meta-chip {
+  font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
+  font-weight: 700;
+}
+
+html[data-lang="bn"] .hero-stat-value {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+html[data-lang="en"] .numeric,
+html[data-lang="en"] .cart-badge,
+html[data-lang="en"] .hero-stat-value,
+html[data-lang="en"] .kpi-value,
+html[data-lang="en"] .qty-value,
+html[data-lang="en"] .price-current,
+html[data-lang="en"] .price-old {
+  font-family: "Inter", "Hind Siliguri", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.display-font {
+  font-family: var(--font-display);
+}
