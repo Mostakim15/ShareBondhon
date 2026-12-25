@@ -5,11 +5,14 @@ from apps.sellers.views import (
     ManagerRejectSellerView,
     ManagerSellerDetailView,
     ManagerSellerListView,
+    ManagerSellerWarningListView,
     ManagerSuspendSellerView,
+    ManagerWarnSellerView,
     SellerApplyView,
     SellerDocumentListCreateView,
     SellerMeView,
     SellerMyHistoryView,
+    SellerMyWarningsView,
     SellerVerificationListCreateView,
 )
 
@@ -21,9 +24,12 @@ urlpatterns = [
     path("documents/", SellerDocumentListCreateView.as_view(), name="documents"),
     path("verifications/", SellerVerificationListCreateView.as_view(), name="verifications"),
     path("history/", SellerMyHistoryView.as_view(), name="history"),
+    path("warnings/", SellerMyWarningsView.as_view(), name="my-warnings"),
     path("manage/", ManagerSellerListView.as_view(), name="manage-list"),
     path("manage/<uuid:pk>/", ManagerSellerDetailView.as_view(), name="manage-detail"),
     path("manage/<uuid:pk>/approve/", ManagerApproveSellerView.as_view(), name="manage-approve"),
     path("manage/<uuid:pk>/reject/", ManagerRejectSellerView.as_view(), name="manage-reject"),
     path("manage/<uuid:pk>/suspend/", ManagerSuspendSellerView.as_view(), name="manage-suspend"),
+    path("manage/<uuid:pk>/warn/", ManagerWarnSellerView.as_view(), name="manage-warn"),
+    path("manage/<uuid:pk>/warnings/", ManagerSellerWarningListView.as_view(), name="manage-warnings"),
 ]

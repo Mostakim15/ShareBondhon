@@ -37,10 +37,10 @@
   --badge-secondhand-bg: #dcfce7;
   --badge-secondhand-text: #15803d;
 
-  /* ফন্ট ফ্যামিলি */
-  --font-display: "Alinur Nakkhatra", "Hind Siliguri", "Inter", sans-serif;
-  --font-body: "Hind Siliguri", "Inter", system-ui, -apple-system, sans-serif;
-  --font-latin: "Inter", "Hind Siliguri", system-ui, sans-serif;
+  /* ফন্ট ফ্যামিলি: বাংলা সংখ্যা (০-৯) সব জায়গায় SB Bangla Digits দিয়ে স্পষ্ট দেখাবে */
+  --font-display: "SB Bangla Digits", "Alinur Nakkhatra", "Hind Siliguri", "Noto Sans Bengali", "Inter", sans-serif;
+  --font-body: "SB Bangla Digits", "Hind Siliguri", "Noto Sans Bengali", "Inter", system-ui, -apple-system, sans-serif;
+  --font-latin: "Inter", "SB Bangla Digits", "Hind Siliguri", system-ui, sans-serif;
 
   /* বাংলা যুক্তাক্ষর পরিষ্কার রাখার জন্য */
   --line-height-bn: 1.65;
@@ -126,9 +126,9 @@ img {
   padding: 0 20px;
 }
 
-/* সংখ্যা ও মুদ্রার ফন্ট: বাংলা মোডে Noto Sans Bengali (১, ০, ২-৯ ও ৳ সবচেয়ে পরিষ্কার), ইংরেজিতে Inter */
+/* সংখ্যা ও মুদ্রার ফন্ট: সব বাংলা ডিজিট (০-৯) সর্বত্র SB Bangla Digits (Kalpurush/Nirmala UI -> Noto Sans Bengali) */
 .numeric {
-  font-family: "Noto Sans Bengali", "Hind Siliguri", "Inter", system-ui, sans-serif;
+  font-family: "SB Bangla Digits", "Noto Sans Bengali", "Hind Siliguri", "Inter", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -140,7 +140,7 @@ html[data-lang="bn"] .qty-value,
 html[data-lang="bn"] .price-current,
 html[data-lang="bn"] .price-old,
 html[data-lang="bn"] .meta-chip {
-  font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
+  font-family: "SB Bangla Digits", "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
   font-weight: 700;
 }
 
@@ -156,7 +156,7 @@ html[data-lang="en"] .kpi-value,
 html[data-lang="en"] .qty-value,
 html[data-lang="en"] .price-current,
 html[data-lang="en"] .price-old {
-  font-family: "Inter", "Hind Siliguri", system-ui, sans-serif;
+  font-family: "Inter", "SB Bangla Digits", "Hind Siliguri", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 

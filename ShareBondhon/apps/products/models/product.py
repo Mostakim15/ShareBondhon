@@ -67,16 +67,30 @@ class Product(BaseModel):
 
 
 class ProductImage(UUIDModel):
-    """Product gallery image reference (product_images table)."""
+    """Product gallery image reference & file upload (product_images table)."""
+
+    class AngleType(models.TextChoices):
+        FRONT = "FRONT", "Front View"
+        BACK = "BACK", "Back View"
+        SIDE = "SIDE", "Side / Spine / Pages"
+        DETAIL = "DETAIL", "Close-up / Expiry / Label"
 
     product = models.ForeignKey(
         Product,
         on_delete=models.CASCADE,
         related_name="images",
     )
-    image_key = models.TextField()
+    image_file = models.FileField(upload_to="products/%Y/%m/", null=True, blank=True)
+    image_key = models.TextField(blank=True, default="")
+    angle_type = models.CharField(
+        max_length=20,
+        choices=AngleType.choices,
+        default=AngleType.FRONT,
+    )
     alt_text = models.CharField(max_length=250, blank=True, default="")
     is_primary = models.BooleanField(default=False)
+    is_approved = models.BooleanField(default=False, db_index=True)
+    file_size = models.PositiveIntegerField(default=0)
     display_order = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 

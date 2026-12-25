@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.accounts.otp import EmailDeliveryError, send_account_email
 from apps.audit_logs.services import log_audit_event
 from apps.notifications.services import create_notification
-from apps.sellers.models import SellerProfile, SellerStatusHistory
+from apps.sellers.models import SellerProfile, SellerStatusHistory, SellerWarning
 from apps.wallets.models import SellerWallet
 
 logger = logging.getLogger(__name__)
@@ -73,3 +73,70 @@ def transition_seller_status(
         logger.exception("Failed sending seller status email for seller_id=%s", seller.id)
 
     return seller
+
+
+@transaction.atomic
+def issue_seller_warning(
+    *,
+    seller: SellerProfile,
+    actor_user,
+    message: str,
+    warning_type: str = SellerWarning.WarningType.WARNING,
+) -> tuple[SellerWarning, int]:
+    """Persist a remark or warning for a seller/user, audit it, notify, and email."""
+    record = SellerWarning.objects.create(
+        seller=seller,
+        user=seller.user,
+        issued_by=actor_user if getattr(actor_user, "is_authenticated", False) else None,
+        warning_type=warning_type,
+        message=message,
+    )
+    total_warnings = SellerWarning.objects.filter(
+        user=seller.user,
+        warning_type=SellerWarning.WarningType.WARNING,
+    ).count()
+
+    label = "Warning" if warning_type == SellerWarning.WarningType.WARNING else "Remark"
+    log_audit_event(
+        actor=actor_user,
+        action=f"SELLER_{warning_type}",
+        target_type="SellerProfile",
+        target_id=str(seller.id),
+        old_values={},
+        new_values={
+            "warning_type": warning_type,
+            "message": message,
+            "total_warnings": total_warnings,
+            "user_email": seller.user.email,
+        },
+    )
+
+    title = (
+        f"Warning #{total_warnings} for {seller.shop_name}"
+        if warning_type == SellerWarning.WarningType.WARNING
+        else f"Manager remark for {seller.shop_name}"
+    )
+    create_notification(
+        user=seller.user,
+        title=title,
+        message=message,
+        notification_type=f"SELLER_{warning_type}",
+    )
+
+    try:
+        send_account_email(
+            subject=f"ShareBondhon {label}: {seller.shop_name}",
+            body=(
+                f"Hello,\n\n"
+                f"You have received a new {label.lower()} from ShareBondhon management "
+                f"for your shop '{seller.shop_name}':\n\n"
+                f"{message}\n\n"
+                f"Total recorded warnings on your account: {total_warnings}\n\n"
+                f"— ShareBondhon Moderation Team"
+            ),
+            recipient=seller.user.email,
+        )
+    except EmailDeliveryError:
+        logger.exception("Failed sending seller %s email for seller_id=%s", warning_type, seller.id)
+
+    return record, total_warnings

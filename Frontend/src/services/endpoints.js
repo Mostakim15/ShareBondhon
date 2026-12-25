@@ -63,14 +63,22 @@ export const sellersApi = {
   requestVerification: (verification_type) =>
     apiRequest("/sellers/verifications/", { method: "POST", body: { verification_type } }),
   history: () => apiRequest("/sellers/history/"),
+  myWarnings: () => apiRequest("/sellers/warnings/?page_size=50"),
   manageList: (status) =>
     apiRequest(`/sellers/manage/${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  manageDetail: (id) => apiRequest(`/sellers/manage/${id}/`),
   manageApprove: (id, reason = "") =>
     apiRequest(`/sellers/manage/${id}/approve/`, { method: "PATCH", body: { reason } }),
   manageReject: (id, reason) =>
     apiRequest(`/sellers/manage/${id}/reject/`, { method: "PATCH", body: { reason } }),
   manageSuspend: (id, reason) =>
     apiRequest(`/sellers/manage/${id}/suspend/`, { method: "PATCH", body: { reason } }),
+  manageWarn: (id, message, warning_type = "WARNING") =>
+    apiRequest(`/sellers/manage/${id}/warn/`, {
+      method: "POST",
+      body: { message, warning_type },
+    }),
+  manageWarnings: (id) => apiRequest(`/sellers/manage/${id}/warnings/`),
 };
 
 // [04] Categories & SubCategories
@@ -101,9 +109,16 @@ export const productsApi = {
   archive: (id) => apiRequest(`/products/${id}/`, { method: "DELETE" }),
   submit: (id) => apiRequest(`/products/${id}/submit/`, { method: "POST" }),
   addImage: (id, data) => apiRequest(`/products/${id}/images/`, { method: "POST", body: data }),
+  uploadImage: (id, formData) =>
+    apiRequest(`/products/${id}/images/`, { method: "POST", body: formData }),
   pending: () => apiRequest("/products/pending/?page_size=100"),
-  approve: (id, remarks = "") =>
-    apiRequest(`/products/${id}/approve/`, { method: "PATCH", body: { remarks } }),
+  approve: (id, remarks = "", approved_image_ids) => {
+    const body = { remarks };
+    if (Array.isArray(approved_image_ids)) {
+      body.approved_image_ids = approved_image_ids;
+    }
+    return apiRequest(`/products/${id}/approve/`, { method: "PATCH", body });
+  },
   reject: (id, remarks) =>
     apiRequest(`/products/${id}/reject/`, { method: "PATCH", body: { remarks } }),
 };

@@ -5,6 +5,7 @@ from apps.sellers.models import (
     SellerProfile,
     SellerStatusHistory,
     SellerVerification,
+    SellerWarning,
 )
 from core.admin import admin_site
 
@@ -34,3 +35,11 @@ class SellerStatusHistoryAdmin(admin.ModelAdmin):
     list_display = ("seller", "old_status", "new_status", "changed_by", "created_at")
     list_filter = ("new_status",)
     readonly_fields = ("seller", "changed_by", "old_status", "new_status", "reason", "created_at")
+
+
+@admin.register(SellerWarning, site=admin_site)
+class SellerWarningAdmin(admin.ModelAdmin):
+    list_display = ("seller", "user", "warning_type", "issued_by", "created_at")
+    list_filter = ("warning_type", "created_at")
+    search_fields = ("seller__shop_name", "user__email", "message")
+    readonly_fields = ("seller", "user", "issued_by", "warning_type", "message", "created_at")

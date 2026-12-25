@@ -2,15 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   BarChart3,
-  Check,
   CreditCard,
+  Eye,
   FolderTree,
   Package,
   Shield,
   Store,
   Truck,
-  X,
 } from "lucide-react";
+import ManagerProductReviewPage from "./ManagerProductReviewPage";
+import ManagerSellerReviewPage from "./ManagerSellerReviewPage";
 import { unwrapList } from "../services/apiClient";
 import {
   auditLogsApi,
@@ -25,7 +26,14 @@ import {
 } from "../services/endpoints";
 import { formatBDT } from "../utils/format";
 
-export default function ManagerDashboard({ onNotify, onNavigate }) {
+export default function ManagerDashboard({
+  initialProductId = null,
+  initialSellerId = null,
+  onProductRouteChange,
+  onSellerRouteChange,
+  onNotify,
+  onNavigate,
+}) {
   const [tab, setTab] = useState("overview");
   const [overview, setOverview] = useState(null);
   const [sellers, setSellers] = useState([]);
@@ -46,6 +54,13 @@ export default function ManagerDashboard({ onNotify, onNavigate }) {
   const [newCourier, setNewCourier] = useState({ name: "", slug: "", website: "" });
   const [newRate, setNewRate] = useState({ category: "", rate: "10.00" });
   const [reasonMap, setReasonMap] = useState({});
+  const [reviewingProduct, setReviewingProduct] = useState(null);
+  const [reviewingSellerId, setReviewingSellerId] = useState(initialSellerId);
+
+  useEffect(() => {
+    setReviewingSellerId(initialSellerId);
+    if (initialSellerId) setTab("sellers");
+  }, [initialSellerId]);
 
   const loadAll = useCallback(async () => {
     const [
@@ -79,7 +94,15 @@ export default function ManagerDashboard({ onNotify, onNavigate }) {
     ]);
     setOverview(ov);
     setSellers(unwrapList(sList));
-    setPendingProducts(unwrapList(pProd));
+    const pendings = unwrapList(pProd);
+    setPendingProducts(pendings);
+    if (initialProductId) {
+      const match = pendings.find((item) => String(item.id) === String(initialProductId));
+      if (match) {
+        setTab("products");
+        setReviewingProduct(match);
+      }
+    }
     const cats = unwrapList(catList);
     setCategories(cats);
     if (cats.length) {
@@ -100,30 +123,37 @@ export default function ManagerDashboard({ onNotify, onNavigate }) {
     loadAll();
   }, [loadAll]);
 
-  const handleSellerAction = async (id, action) => {
-    try {
-      const reason = reasonMap[id] || "Reviewed by manager.";
-      if (action === "approve") await sellersApi.manageApprove(id, reason);
-      if (action === "reject") await sellersApi.manageReject(id, reason);
-      if (action === "suspend") await sellersApi.manageSuspend(id, reason);
-      await loadAll();
-      onNotify(`সেলার স্ট্যাটাস আপডেট (${action.toUpperCase()}) সফল!`, "success");
-    } catch (err) {
-      onNotify(err.message, "info");
-    }
-  };
+  if (reviewingSellerId) {
+    return (
+      <ManagerSellerReviewPage
+        sellerId={reviewingSellerId}
+        onBack={() => {
+          setReviewingSellerId(null);
+          onSellerRouteChange?.(null);
+        }}
+        onChanged={loadAll}
+        onNotify={onNotify}
+      />
+    );
+  }
 
-  const handleProductAction = async (id, action) => {
-    try {
-      const remarks = reasonMap[id] || "Reviewed by manager.";
-      if (action === "approve") await productsApi.approve(id, remarks);
-      else await productsApi.reject(id, remarks);
-      await loadAll();
-      onNotify(`পণ্য ${action === "approve" ? "প্রকাশিত" : "প্রত্যাখ্যাত"} হয়েছে!`, "success");
-    } catch (err) {
-      onNotify(err.message, "info");
-    }
-  };
+  if (reviewingProduct) {
+    return (
+      <ManagerProductReviewPage
+        product={reviewingProduct}
+        onBack={() => {
+          setReviewingProduct(null);
+          onProductRouteChange?.(null);
+        }}
+        onDone={async () => {
+          setReviewingProduct(null);
+          onProductRouteChange?.(null);
+          await loadAll();
+        }}
+        onNotify={onNotify}
+      />
+    );
+  }
 
   return (
     <section className="panel-page">
@@ -279,38 +309,59 @@ export default function ManagerDashboard({ onNotify, onNavigate }) {
         {tab === "sellers" && (
           <div className="panel-card">
             <h3>সেলার আবেদন ও ব্যবস্থাপনা</h3>
-            <div className="list-stack">
-              {sellers.map((s) => (
-                <div key={s.id} className="list-row-card">
-                  <div>
-                    <strong>{s.shop_name}</strong> ({s.business_type}) · <span className={`status-pill ${s.seller_status.toLowerCase()}`}>{s.seller_status}</span>
-                    <div style={{ fontSize: "0.84rem", color: "var(--color-text-muted)" }}>{s.email}</div>
-                  </div>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <input
-                      placeholder="মন্তব্য / কারণ"
-                      style={{ height: 34, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 10px" }}
-                      value={reasonMap[s.id] || ""}
-                      onChange={(e) => setReasonMap({ ...reasonMap, [s.id]: e.target.value })}
-                    />
-                    {s.seller_status !== "APPROVED" && (
-                      <button type="button" className="btn-success" onClick={() => handleSellerAction(s.id, "approve")}>
-                        <Check size={14} /> অনুমোদন
-                      </button>
-                    )}
-                    {s.seller_status === "PENDING" && (
-                      <button type="button" className="btn-danger" onClick={() => handleSellerAction(s.id, "reject")}>
-                        <X size={14} /> বাতিল
-                      </button>
-                    )}
-                    {s.seller_status === "APPROVED" && (
-                      <button type="button" className="btn-danger" onClick={() => handleSellerAction(s.id, "suspend")}>
-                        সাসপেন্ড
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>দোকানের নাম</th>
+                    <th>ইমেইল</th>
+                    <th>ধরণ</th>
+                    <th>ওয়ার্নিং / মন্তব্য</th>
+                    <th>স্ট্যাটাস</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sellers.map((s) => (
+                    <tr
+                      key={s.id}
+                      className="clickable-row"
+                      onClick={() => {
+                        setReviewingSellerId(s.id);
+                        onSellerRouteChange?.(s.id);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    >
+                      <td><strong>{s.shop_name}</strong></td>
+                      <td>{s.email}</td>
+                      <td>{s.business_type}</td>
+                      <td className="numeric">
+                        {(s.warning_count || 0) > 0 && (
+                          <span className="status-pill suspended" style={{ marginRight: 4 }}>
+                            ⚠ {s.warning_count}
+                          </span>
+                        )}
+                        {(s.remark_count || 0) > 0 && (
+                          <span className="status-pill pending">
+                            💬 {s.remark_count}
+                          </span>
+                        )}
+                        {!(s.warning_count || 0) && !(s.remark_count || 0) && "—"}
+                      </td>
+                      <td>
+                        <span className={`status-pill ${s.seller_status.toLowerCase()}`}>
+                          {s.seller_status}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="btn-outline" style={{ height: 32, fontSize: "0.8rem" }}>
+                          <Eye size={13} /> বিস্তারিত →
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
@@ -321,31 +372,45 @@ export default function ManagerDashboard({ onNotify, onNavigate }) {
             {pendingProducts.length === 0 ? (
               <p style={{ color: "var(--color-text-muted)" }}>কোনো পেন্ডিং পণ্য নেই।</p>
             ) : (
-              <div className="list-stack">
-                {pendingProducts.map((p) => (
-                  <div key={p.id} className="list-row-card">
-                    <div>
-                      <strong>{p.title}</strong> · <span className="numeric">{formatBDT(p.price)}</span>
-                      <div style={{ fontSize: "0.84rem", color: "var(--color-text-muted)" }}>
-                        {p.shop_name} · {p.category_name} / {p.subcategory_name}
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                      <input
-                        placeholder="মন্তব্য"
-                        style={{ height: 34, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 10px" }}
-                        value={reasonMap[p.id] || ""}
-                        onChange={(e) => setReasonMap({ ...reasonMap, [p.id]: e.target.value })}
-                      />
-                      <button type="button" className="btn-success" onClick={() => handleProductAction(p.id, "approve")}>
-                        <Check size={14} /> প্রকাশ করুন
-                      </button>
-                      <button type="button" className="btn-danger" onClick={() => handleProductAction(p.id, "reject")}>
-                        <X size={14} /> বাতিল
-                      </button>
-                    </div>
-                  </div>
-                ))}
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>পণ্যের নাম</th>
+                      <th>মূল্য</th>
+                      <th>বিক্রেতা</th>
+                      <th>ক্যাটাগরি</th>
+                      <th>ছবি</th>
+                      <th>স্ট্যাটাস</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendingProducts.map((p) => (
+                      <tr
+                        key={p.id}
+                        className="clickable-row"
+                        onClick={() => {
+                          setReviewingProduct(p);
+                          onProductRouteChange?.(p.id);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                      >
+                        <td><strong>{p.title}</strong></td>
+                        <td className="numeric">{formatBDT(p.price)}</td>
+                        <td>{p.shop_name}</td>
+                        <td>{p.category_name}</td>
+                        <td className="numeric">{p.images?.length || 0}/4</td>
+                        <td><span className={`status-pill ${p.status.toLowerCase()}`}>{p.status}</span></td>
+                        <td>
+                          <span className="btn-outline" style={{ height: 32, fontSize: "0.8rem" }}>
+                            <Eye size={13} /> বিস্তারিত →
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

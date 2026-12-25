@@ -19,3 +19,13 @@
   font-style: normal;
   font-display: swap;
 }
+
+/* শুধু বাংলা সংখ্যার (০-৯) জন্য আলাদা স্পষ্ট ফন্ট (যাতে ১ কখনোই ৯-এর মতো না দেখায়!) */
+@font-face {
+  font-family: "SB Bangla Digits";
+  src: local("Kalpurush"), local("Siyam Rupali"), local("Nirmala UI");
+  unicode-range: U+09E6-09EF;
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}

@@ -202,36 +202,50 @@ SPECTACULAR_SETTINGS = {
 }
 
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@example.com")
+
+# Email configuration: supports both standard EMAIL_HOST_* and legacy EMAIL_* keys
+SMTP_USER = env("EMAIL_HOST_USER", default="") or env("EMAIL_USER", default="")
+SMTP_PASSWORD = env("EMAIL_HOST_PASSWORD", default="") or env("EMAIL_PASSWORD", default="")
+SMTP_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
+SMTP_PORT = env.int("EMAIL_PORT", default=587)
+SMTP_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+DEFAULT_FROM_EMAIL = (
+    env("DEFAULT_FROM_EMAIL", default="")
+    or env("EMAIL_FROM", default="")
+    or SMTP_USER
+    or "no-reply@example.com"
+)
+USE_SMTP = env.bool("USE_SMTP", default=bool(not DEBUG or (SMTP_USER and SMTP_PASSWORD)))
 
 if DJANGO_VERSION >= (6, 1):
     mailer = {
         "BACKEND": (
-            "django.core.mail.backends.console.EmailBackend"
-            if DEBUG
-            else "django.core.mail.backends.smtp.EmailBackend"
+            "django.core.mail.backends.smtp.EmailBackend"
+            if USE_SMTP
+            else "django.core.mail.backends.console.EmailBackend"
         ),
     }
-    if not DEBUG:
+    if USE_SMTP:
         mailer["OPTIONS"] = {
-            "host": env("EMAIL_HOST", default="localhost"),
-            "port": env.int("EMAIL_PORT", default=587),
-            "use_tls": env.bool("EMAIL_USE_TLS", default=True),
-            "username": env("EMAIL_HOST_USER", default=""),
-            "password": env("EMAIL_HOST_PASSWORD", default=""),
+            "host": SMTP_HOST,
+            "port": SMTP_PORT,
+            "use_tls": SMTP_USE_TLS,
+            "username": SMTP_USER,
+            "password": SMTP_PASSWORD,
+            "timeout": 15,
         }
     MAILERS = {"default": mailer}
 else:
     EMAIL_BACKEND = (
-        "django.core.mail.backends.console.EmailBackend"
-        if DEBUG
-        else "django.core.mail.backends.smtp.EmailBackend"
+        "django.core.mail.backends.smtp.EmailBackend"
+        if USE_SMTP
+        else "django.core.mail.backends.console.EmailBackend"
     )
-    EMAIL_HOST = env("EMAIL_HOST", default="localhost")
-    EMAIL_PORT = env.int("EMAIL_PORT", default=587)
-    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
-    EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
-    EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+    EMAIL_HOST = SMTP_HOST
+    EMAIL_PORT = SMTP_PORT
+    EMAIL_USE_TLS = SMTP_USE_TLS
+    EMAIL_HOST_USER = SMTP_USER
+    EMAIL_HOST_PASSWORD = SMTP_PASSWORD
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"

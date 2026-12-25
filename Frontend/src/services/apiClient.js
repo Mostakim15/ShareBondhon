@@ -21,25 +21,52 @@ export function saveStoredAuth(auth) {
   }
 }
 
-// DRF validation dict বা detail error কে পরিষ্কার বাংলা/ইংরেজি মেসেজে রূপান্তর
+// DRF validation dict বা detail error কে পরিষ্কার, user-friendly মেসেজে রূপান্তর
 export function parseApiError(payload, statusCode) {
   if (!payload) return `অনুরোধ ব্যর্থ হয়েছে (HTTP ${statusCode})।`;
-  if (typeof payload === "string") return payload;
+  if (typeof payload === "string") {
+    const lower = payload.toLowerCase();
+    // HTML debug page কখনোই ইউজারকে দেখানো হবে না
+    if (lower.includes("<!doctype") || lower.includes("<html") || lower.includes("<body")) {
+      return `সার্ভারে সমস্যা হয়েছে (HTTP ${statusCode})। অনুগ্রহ করে তথ্য যাচাই করে আবার চেষ্টা করুন।`;
+    }
+    return payload.slice(0, 220);
+  }
   if (payload.detail) return String(payload.detail);
   if (payload.message) return String(payload.message);
   if (Array.isArray(payload)) return payload.map(String).join(" ");
 
+  const friendlyLabels = {
+    password: "পাসওয়ার্ড",
+    password_confirm: "পাসওয়ার্ড নিশ্চিতকরণ",
+    email: "ইমেইল",
+    username: "ইউজারনেম",
+    phone: "ফোন",
+    shop_name: "দোকানের নাম",
+    tc_accepted: "শর্তাবলী",
+  };
+
   const parts = [];
   for (const [field, value] of Object.entries(payload)) {
+    const label = friendlyLabels[field] || field;
     if (Array.isArray(value)) {
-      parts.push(`${field}: ${value.join(", ")}`);
+      const text = value.join(" ");
+      if (text.toLowerCase().includes("too similar")) {
+        parts.push("পাসওয়ার্ডটি আপনার নাম, ইমেইল বা ইউজারনেমের মতো হয়ে গেছে — একটু ভিন্ন পাসওয়ার্ড দিন।");
+      } else if (text.toLowerCase().includes("too common")) {
+        parts.push("পাসওয়ার্ডটি খুব সহজ — অক্ষর, সংখ্যা ও চিহ্ন মিশিয়ে দিন।");
+      } else if (text.toLowerCase().includes("at least 8")) {
+        parts.push("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।");
+      } else {
+        parts.push(`${label}: ${text}`);
+      }
     } else if (value && typeof value === "object") {
-      parts.push(`${field}: ${parseApiError(value, statusCode)}`);
+      parts.push(`${label}: ${parseApiError(value, statusCode)}`);
     } else if (value != null) {
-      parts.push(`${field}: ${String(value)}`);
+      parts.push(`${label}: ${String(value)}`);
     }
   }
-  return parts.join(" | ") || `অনুরোধ ব্যর্থ হয়েছে (HTTP ${statusCode})।`;
+  return parts.join(" • ") || `অনুরোধ ব্যর্থ হয়েছে (HTTP ${statusCode})।`;
 }
 
 let refreshPromise = null;
@@ -87,8 +114,9 @@ export async function apiRequest(path, options = {}) {
     baseUrl = ENV.API_BASE_URL,
   } = options;
 
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   const headers = { Accept: "application/json" };
-  if (body !== undefined) {
+  if (body !== undefined && !isFormData) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -101,7 +129,7 @@ export async function apiRequest(path, options = {}) {
   const response = await fetch(url, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
   });
 
   // 401 হলে স্বয়ংক্রিয়ভাবে refresh token দিয়ে নতুন access token এনে retry করে

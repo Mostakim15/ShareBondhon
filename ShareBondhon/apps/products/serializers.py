@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
@@ -12,12 +14,81 @@ from apps.products.models import (
 )
 from core.utils import generate_unique_slug
 
+MAX_PRODUCT_IMAGE_BYTES = 4 * 1024 * 1024  # 4 MB per image
+MAX_PRODUCT_IMAGES = 4
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_IMAGE_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+
+def _has_valid_image_magic_bytes(uploaded_file) -> bool:
+    pos = uploaded_file.tell()
+    header = uploaded_file.read(12)
+    uploaded_file.seek(pos)
+    if header.startswith(b"\xff\xd8\xff"):
+        return True  # JPEG
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return True  # PNG
+    if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return True  # WebP
+    return False
+
 
 class ProductImageSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
     class Meta:
         model = ProductImage
-        fields = ["id", "image_key", "alt_text", "is_primary", "display_order", "created_at"]
-        read_only_fields = ["id", "created_at"]
+        fields = [
+            "id",
+            "image_file",
+            "image_url",
+            "image_key",
+            "angle_type",
+            "alt_text",
+            "is_primary",
+            "is_approved",
+            "file_size",
+            "display_order",
+            "created_at",
+        ]
+        read_only_fields = ["id", "image_url", "is_approved", "file_size", "created_at"]
+        extra_kwargs = {
+            "image_file": {"write_only": True, "required": False},
+            "image_key": {"required": False, "allow_blank": True},
+        }
+
+    def get_image_url(self, obj) -> str | None:
+        if obj.image_file:
+            request = self.context.get("request")
+            url = obj.image_file.url
+            return request.build_absolute_uri(url) if request else url
+        return None
+
+    def validate(self, attrs):
+        image_file = attrs.get("image_file")
+        image_key = attrs.get("image_key", "")
+        if not image_file and not image_key:
+            raise serializers.ValidationError({"image_file": "Please upload an image file."})
+        if image_file:
+            if image_file.size > MAX_PRODUCT_IMAGE_BYTES:
+                raise serializers.ValidationError(
+                    {"image_file": "Each image must be 4 MB or smaller."}
+                )
+            ext = Path(image_file.name).suffix.lower()
+            if ext not in ALLOWED_IMAGE_EXTENSIONS:
+                raise serializers.ValidationError(
+                    {"image_file": "Only JPG, JPEG, PNG, and WEBP images are allowed."}
+                )
+            content_type = getattr(image_file, "content_type", "")
+            if content_type and content_type not in ALLOWED_IMAGE_CONTENT_TYPES:
+                raise serializers.ValidationError(
+                    {"image_file": "Invalid image content type."}
+                )
+            if not _has_valid_image_magic_bytes(image_file):
+                raise serializers.ValidationError(
+                    {"image_file": "The uploaded file is not a valid image."}
+                )
+        return attrs
 
 
 class MedicineDetailsSerializer(serializers.ModelSerializer):
@@ -74,7 +145,7 @@ class ProductSerializer(serializers.ModelSerializer):
     shop_name = serializers.CharField(source="seller.shop_name", read_only=True)
     subcategory_name = serializers.CharField(source="subcategory.name", read_only=True)
     category_name = serializers.CharField(source="subcategory.category.name", read_only=True)
-    images = ProductImageSerializer(many=True, read_only=True)
+    images = serializers.SerializerMethodField()
     medicine_details = MedicineDetailsSerializer(required=False)
     book_details = BookDetailsSerializer(required=False)
     clothing_details = ClothingDetailsSerializer(required=False)
@@ -123,6 +194,13 @@ class ProductSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def get_images(self, obj):
+        show_all = self.context.get("show_all_images", False)
+        qs = obj.images.all()
+        if not show_all:
+            qs = qs.filter(is_approved=True)
+        return ProductImageSerializer(qs, many=True, context=self.context).data
 
     @transaction.atomic
     def create(self, validated_data):
@@ -175,3 +253,7 @@ class ProductSerializer(serializers.ModelSerializer):
 
 class ProductReviewDecisionSerializer(serializers.Serializer):
     remarks = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+    approved_image_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+    )

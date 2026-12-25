@@ -177,3 +177,48 @@ class SellerStatusHistory(UUIDModel):
 
     def __str__(self):
         return f"{self.seller.shop_name}: {self.old_status or 'NEW'} -> {self.new_status}"
+
+
+class SellerWarning(UUIDModel):
+    """Persistent log of remarks and warnings issued to a seller/user."""
+
+    class WarningType(models.TextChoices):
+        REMARK = "REMARK", "Remark"
+        WARNING = "WARNING", "Warning"
+
+    seller = models.ForeignKey(
+        SellerProfile,
+        on_delete=models.CASCADE,
+        related_name="warnings",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="received_warnings",
+    )
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="issued_seller_warnings",
+    )
+    warning_type = models.CharField(
+        max_length=20,
+        choices=WarningType.choices,
+        default=WarningType.WARNING,
+        db_index=True,
+    )
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "seller_warnings"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["seller", "created_at"], name="idx_seller_warn_created"),
+            models.Index(fields=["user", "warning_type"], name="idx_user_warn_type"),
+        ]
+
+    def __str__(self):
+        return f"{self.warning_type} -> {self.seller.shop_name} ({self.user.email})"

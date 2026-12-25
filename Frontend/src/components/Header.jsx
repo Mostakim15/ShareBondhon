@@ -1,11 +1,15 @@
 import { LayoutDashboard, LogOut, Search, ShoppingCart, Store, User, X } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
+import { CATEGORY_FILTERS } from "../utils/format";
 
-// পরিচ্ছন্ন স্টিকি হেডার (Upwork / Fiverr স্টাইল: আলাদা Log in ও Sign up বাটন, কোনো অপ্রয়োজনীয় ভিড় নেই)
+// পরিচ্ছন্ন স্টিকি হেডার + নিচে ক্যাটাগরি রিবন
+// Navbar: Store | Donate | Lang | Role | Login/Signup | Cart (Help সরানো হয়েছে -> Footer এ আছে)
 export default function Header({
   searchQuery,
   onSearchChange,
   activeView,
+  activeCategory,
+  onSelectCategory,
   onNavigate,
   cartCount,
   onOpenCart,
@@ -63,22 +67,25 @@ export default function Header({
           )}
         </div>
 
-        {/* ডান: অনুদান, সাহায্য, ভাষা সুইচ, রোল প্যানেল, Log in / Sign up এবং Cart */}
+        {/* ডান: স্টোর, অনুদান, ভাষা সুইচ, রোল প্যানেল, Log in / Sign up এবং Cart */}
         <div className="header-actions">
           <nav className="header-nav" aria-label="Primary links">
+            <button
+              type="button"
+              className={`nav-pill ${activeView === "store" ? "active" : ""}`}
+              onClick={() => {
+                onSelectCategory?.("ALL");
+                onNavigate("store");
+              }}
+            >
+              {lang === "bn" ? "স্টোর" : "Store"}
+            </button>
             <button
               type="button"
               className={`nav-pill ${activeView === "donation" ? "active" : ""}`}
               onClick={() => onNavigate("donation")}
             >
               {lang === "bn" ? "অনুদান" : "Donate"}
-            </button>
-            <button
-              type="button"
-              className={`nav-pill ${activeView === "help" ? "active" : ""}`}
-              onClick={() => onNavigate("help")}
-            >
-              {lang === "bn" ? "সাহায্য" : "Help"}
             </button>
           </nav>
 
@@ -172,6 +179,22 @@ export default function Header({
             placeholder={t.searchPlaceholderMobile}
             aria-label={t.searchPlaceholderMobile}
           />
+        </div>
+      </div>
+
+      {/* ন্যাভবারের ঠিক নিচেই সব ক্যাটাগরি সেকশন */}
+      <div className="category-ribbon" aria-label="Categories">
+        <div className="container category-ribbon-inner">
+          {CATEGORY_FILTERS.map((cat) => (
+            <button
+              key={cat.key}
+              type="button"
+              className={`ribbon-chip ${activeView === "store" && activeCategory === cat.key ? "active" : ""}`}
+              onClick={() => onSelectCategory?.(cat.key)}
+            >
+              {t.categories[cat.key]}
+            </button>
+          ))}
         </div>
       </div>
     </header>

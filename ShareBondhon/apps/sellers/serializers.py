@@ -5,6 +5,7 @@ from apps.sellers.models import (
     SellerProfile,
     SellerStatusHistory,
     SellerVerification,
+    SellerWarning,
 )
 from core.utils import generate_unique_slug
 
@@ -49,6 +50,8 @@ class SellerProfileSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source="user.email", read_only=True)
     username = serializers.CharField(source="user.username", read_only=True)
     is_verified = serializers.BooleanField(source="user.is_verified", read_only=True)
+    warning_count = serializers.SerializerMethodField()
+    remark_count = serializers.SerializerMethodField()
 
     class Meta:
         model = SellerProfile
@@ -63,6 +66,8 @@ class SellerProfileSerializer(serializers.ModelSerializer):
             "shop_description",
             "business_type",
             "seller_status",
+            "warning_count",
+            "remark_count",
             "applied_at",
             "approved_at",
         ]
@@ -73,9 +78,21 @@ class SellerProfileSerializer(serializers.ModelSerializer):
             "is_verified",
             "shop_slug",
             "seller_status",
+            "warning_count",
+            "remark_count",
             "applied_at",
             "approved_at",
         ]
+
+    def get_warning_count(self, obj) -> int:
+        if hasattr(obj, "annotated_warning_count"):
+            return obj.annotated_warning_count
+        return obj.warnings.filter(warning_type=SellerWarning.WarningType.WARNING).count()
+
+    def get_remark_count(self, obj) -> int:
+        if hasattr(obj, "annotated_remark_count"):
+            return obj.annotated_remark_count
+        return obj.warnings.filter(warning_type=SellerWarning.WarningType.REMARK).count()
 
 
 class SellerApplySerializer(serializers.ModelSerializer):
@@ -111,3 +128,37 @@ class SellerApplySerializer(serializers.ModelSerializer):
 
 class SellerDecisionSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+
+
+class SellerWarningSerializer(serializers.ModelSerializer):
+    shop_name = serializers.CharField(source="seller.shop_name", read_only=True)
+    user_email = serializers.EmailField(source="user.email", read_only=True)
+    issued_by_email = serializers.EmailField(source="issued_by.email", read_only=True, default=None)
+
+    class Meta:
+        model = SellerWarning
+        fields = [
+            "id",
+            "seller",
+            "shop_name",
+            "user",
+            "user_email",
+            "issued_by_email",
+            "warning_type",
+            "message",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class SellerWarningCreateSerializer(serializers.Serializer):
+    warning_type = serializers.ChoiceField(
+        choices=SellerWarning.WarningType.choices,
+        default=SellerWarning.WarningType.WARNING,
+    )
+    message = serializers.CharField(max_length=2000, trim_whitespace=True)
+
+    def validate_message(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Message / reason cannot be empty.")
+        return value.strip()

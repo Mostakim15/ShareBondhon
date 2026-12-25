@@ -14,8 +14,10 @@ export default function ProductModal({
 }) {
   const { t, fmtDigits, fmtMoney, fmtStatusChip } = useLang();
   const [reviews, setReviews] = useState([]);
+  const [activeImgIdx, setActiveImgIdx] = useState(0);
 
   useEffect(() => {
+    setActiveImgIdx(0);
     if (!product?.id || !product.isLive) {
       setReviews([]);
       return;
@@ -28,6 +30,8 @@ export default function ProductModal({
 
   if (!product) return null;
   const meta = CATEGORY_META[product.categoryKey] || CATEGORY_META.SECONDHAND;
+  const gallery = (product.images || []).filter((img) => img.image_url);
+  const currentImg = gallery[activeImgIdx] || gallery[0] || null;
 
   return (
     <div
@@ -56,6 +60,29 @@ export default function ProductModal({
         </div>
 
         <p style={{ color: "var(--color-text-muted)", marginBottom: 14 }}>{product.description}</p>
+
+        {currentImg && (
+          <div>
+            <img
+              src={currentImg.image_url}
+              alt={currentImg.alt_text || product.title}
+              className="modal-gallery-main"
+            />
+            {gallery.length > 1 && (
+              <div className="modal-gallery-thumbs">
+                {gallery.map((img, idx) => (
+                  <img
+                    key={img.id}
+                    src={img.image_url}
+                    alt={img.angle_type}
+                    className={`modal-gallery-thumb ${idx === activeImgIdx ? "active" : ""}`}
+                    onClick={() => setActiveImgIdx(idx)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="detail-grid">
           <div className="detail-box">

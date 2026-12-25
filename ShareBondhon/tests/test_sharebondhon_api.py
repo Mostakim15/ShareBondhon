@@ -446,3 +446,165 @@ def test_password_reset_flow_and_enumeration_safety():
     assert confirm.status_code == 200
     user.refresh_from_db()
     assert user.check_password(NEW_PASSWORD)
+
+
+@pytest.mark.django_db
+def test_seller_registration_similar_password_returns_400_json_not_500():
+    client = APIClient()
+    resp = client.post(
+        "/api/v1/accounts/register/seller/",
+        {
+            "email": "rahman@example.com",
+            "username": "rahmanshop",
+            "full_name": "Rahman Seller",
+            "phone": "01711110000",
+            "tc_accepted": True,
+            "password": "rahmanshop123",
+            "password_confirm": "rahmanshop123",
+            "shop_name": "Rahman Books",
+            "business_type": "SHOP",
+        },
+        format="json",
+    )
+    assert resp.status_code == 400
+    assert "password" in resp.data
+
+
+@pytest.mark.django_db
+def test_manager_can_send_remarks_and_warnings_to_approved_seller_with_counts():
+    manager = make_manager("mod@example.com", code="MGR-MOD")
+    seller_user, seller = make_approved_seller("warned@example.com", "Warned Shop", manager)
+
+    m_client = APIClient()
+    m_client.force_authenticate(user=manager)
+
+    w1 = m_client.post(
+        f"/api/v1/sellers/manage/{seller.id}/warn/",
+        {"warning_type": "WARNING", "message": "Upload missing trade license."},
+        format="json",
+    )
+    r1 = m_client.post(
+        f"/api/v1/sellers/manage/{seller.id}/warn/",
+        {"warning_type": "REMARK", "message": "Please complete your shop profile."},
+        format="json",
+    )
+    w2 = m_client.post(
+        f"/api/v1/sellers/manage/{seller.id}/warn/",
+        {"warning_type": "WARNING", "message": "Second warning: delayed dispatch."},
+        format="json",
+    )
+    assert w1.status_code == r1.status_code == w2.status_code == 201
+    assert w1.data["total_warnings"] == 1
+    assert r1.data["total_warnings"] == 1
+    assert w2.data["total_warnings"] == 2
+
+    hist = m_client.get(f"/api/v1/sellers/manage/{seller.id}/warnings/")
+    assert hist.status_code == 200
+    assert hist.data["total_warnings"] == 2
+    assert hist.data["total_remarks"] == 1
+    assert len(hist.data["results"]) == 3
+
+    # Seller remains APPROVED and can view own warnings
+    seller.refresh_from_db()
+    assert seller.seller_status == SellerProfile.Status.APPROVED
+    s_client = APIClient()
+    s_client.force_authenticate(user=seller_user)
+    own = s_client.get("/api/v1/sellers/warnings/")
+    assert own.status_code == 200
+    assert own.data["count"] == 3
+
+    # Audit log & notifications recorded
+    assert AuditLog.objects.filter(action="SELLER_WARNING", target_id=str(seller.id)).count() == 2
+    assert Notification.objects.filter(user=seller_user, notification_type="SELLER_WARNING").count() == 2
+    assert len(mail.outbox) == 3
+
+
+@pytest.mark.django_db
+def test_multi_angle_image_upload_size_check_and_selective_manager_approval():
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    # Minimal valid PNG header bytes
+    valid_png_bytes = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00"
+        b"\x00\x04\x00\x01\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    manager = make_manager("imgmgr@example.com", code="MGR-IMG")
+    seller_user, _ = make_approved_seller("imgseller@example.com", "Photo Books", manager)
+    cat = Category.objects.create(name="BooksImg", slug="books-img")
+    sub = SubCategory.objects.create(category=cat, name="Tech", slug="tech")
+
+    s_client = APIClient()
+    s_client.force_authenticate(user=seller_user)
+    created = s_client.post(
+        "/api/v1/products/",
+        {
+            "subcategory": str(sub.id),
+            "title": "Clean Architecture Book",
+            "description": "4 angle photos uploaded",
+            "condition": "GOOD",
+            "price": "550.00",
+            "initial_stock": 3,
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    prod_id = created.data["id"]
+
+    # Spoofed non-image must fail with 400
+    bad_file = SimpleUploadedFile("fake.jpg", b"not-an-image", content_type="image/jpeg")
+    assert s_client.post(
+        f"/api/v1/products/{prod_id}/images/",
+        {"image_file": bad_file, "angle_type": "FRONT"},
+        format="multipart",
+    ).status_code == 400
+
+    # Oversized > 4MB file must fail with 400
+    big_file = SimpleUploadedFile(
+        "huge.png",
+        valid_png_bytes + b"0" * (4 * 1024 * 1024 + 10),
+        content_type="image/png",
+    )
+    assert s_client.post(
+        f"/api/v1/products/{prod_id}/images/",
+        {"image_file": big_file, "angle_type": "FRONT"},
+        format="multipart",
+    ).status_code == 400
+
+    # Upload 4 valid directional images
+    img_ids = []
+    for angle in ("FRONT", "BACK", "SIDE", "DETAIL"):
+        f = SimpleUploadedFile(f"{angle.lower()}.png", valid_png_bytes, content_type="image/png")
+        r = s_client.post(
+            f"/api/v1/products/{prod_id}/images/",
+            {"image_file": f, "angle_type": angle},
+            format="multipart",
+        )
+        assert r.status_code == 201
+        img_ids.append(r.data["id"])
+
+    # Submit for review
+    assert s_client.post(f"/api/v1/products/{prod_id}/submit/").status_code == 200
+
+    # Manager approves ONLY the first 2 images (FRONT & BACK)
+    m_client = APIClient()
+    m_client.force_authenticate(user=manager)
+    approved = m_client.patch(
+        f"/api/v1/products/{prod_id}/approve/",
+        {"remarks": "Showing front and back only.", "approved_image_ids": img_ids[:2]},
+        format="json",
+    )
+    assert approved.status_code == 200
+    assert approved.data["status"] == "PUBLISHED"
+
+    # Public storefront sees ONLY the 2 manager-approved images!
+    pub = APIClient().get(f"/api/v1/products/{prod_id}/")
+    assert pub.status_code == 200
+    assert len(pub.data["images"]) == 2
+    assert {i["id"] for i in pub.data["images"]} == set(img_ids[:2])
+
+    # Seller my-products still sees all 4 uploaded images
+    mine = s_client.get("/api/v1/products/my-products/")
+    assert mine.status_code == 200
+    assert len(mine.data["results"][0]["images"]) == 4

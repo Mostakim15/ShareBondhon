@@ -1,8 +1,9 @@
 from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
-from rest_framework import filters, generics, status, viewsets
+from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,9 +13,11 @@ from apps.notifications.services import create_notification
 from apps.products.models import (
     Product,
     ProductApprovalReview,
+    ProductImage,
     ProductStatusHistory,
 )
 from apps.products.serializers import (
+    MAX_PRODUCT_IMAGES,
     ProductImageSerializer,
     ProductReviewDecisionSerializer,
     ProductSerializer,
@@ -77,6 +80,12 @@ class ProductViewSet(viewsets.ModelViewSet):
             qs = qs.filter(price__lte=max_price)
         return qs
 
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        if self.action in ("my_products", "pending", "create", "update", "partial_update", "submit"):
+            ctx["show_all_images"] = True
+        return ctx
+
     def perform_destroy(self, instance):
         old = instance.status
         instance.status = Product.Status.ARCHIVED
@@ -120,21 +129,88 @@ class ProductViewSet(viewsets.ModelViewSet):
             new_status=Product.Status.PENDING_REVIEW,
             reason="Submitted by seller for approval.",
         )
-        return Response(ProductSerializer(product).data)
+        return Response(
+            ProductSerializer(
+                product, context={"request": request, "show_all_images": True}
+            ).data
+        )
 
     @extend_schema(
         tags=["Products"],
-        summary="Attach an image reference to a product",
+        summary="Upload a directional product image (max 4 images, max 4 MB each)",
         request=ProductImageSerializer,
         responses={201: ProductImageSerializer},
     )
-    @action(detail=True, methods=["post"], url_path="images")
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="images",
+        parser_classes=[MultiPartParser, FormParser, JSONParser],
+    )
+    @transaction.atomic
     def add_image(self, request, pk=None):
         product = self.get_object()
-        serializer = ProductImageSerializer(data=request.data)
+        serializer = ProductImageSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        image = serializer.save(product=product)
-        return Response(ProductImageSerializer(image).data, status=status.HTTP_201_CREATED)
+
+        angle_type = serializer.validated_data.get("angle_type", ProductImage.AngleType.FRONT)
+        angle_order_map = {
+            ProductImage.AngleType.FRONT: 0,
+            ProductImage.AngleType.BACK: 1,
+            ProductImage.AngleType.SIDE: 2,
+            ProductImage.AngleType.DETAIL: 3,
+        }
+        desired_order = serializer.validated_data.get(
+            "display_order", angle_order_map.get(angle_type, 0)
+        )
+
+        # Replace existing photo in the same slot if re-uploading that angle
+        existing = ProductImage.objects.filter(product=product, angle_type=angle_type).first()
+        if existing is None and product.images.count() >= MAX_PRODUCT_IMAGES:
+            return Response(
+                {"detail": f"Maximum {MAX_PRODUCT_IMAGES} images are allowed per product."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        image_file = serializer.validated_data.get("image_file")
+        image_key = serializer.validated_data.get("image_key") or (
+            image_file.name if image_file else ""
+        )
+        file_size = image_file.size if image_file else 0
+
+        if existing:
+            if image_file:
+                existing.image_file = image_file
+                existing.file_size = file_size
+            existing.image_key = image_key
+            existing.alt_text = serializer.validated_data.get("alt_text", existing.alt_text)
+            existing.is_approved = False  # Re-upload requires manager approval again
+            existing.save()
+            return Response(
+                ProductImageSerializer(existing, context={"request": request}).data,
+                status=status.HTTP_200_OK,
+            )
+
+        # Guarantee non-colliding display_order
+        used_orders = set(product.images.values_list("display_order", flat=True))
+        if desired_order in used_orders:
+            desired_order = next((i for i in range(MAX_PRODUCT_IMAGES) if i not in used_orders), 0)
+
+        image = ProductImage.objects.create(
+            product=product,
+            image_file=image_file,
+            image_key=image_key,
+            angle_type=angle_type,
+            alt_text=serializer.validated_data.get("alt_text", ""),
+            is_primary=desired_order == 0,
+            is_approved=False,
+            file_size=file_size,
+            display_order=desired_order,
+        )
+        return Response(
+            ProductImageSerializer(image, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class _ManagerProductDecisionView(APIView):
@@ -164,6 +240,38 @@ class _ManagerProductDecisionView(APIView):
                     {"detail": "Cannot publish an expired medicine listing."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+
+        # Selective image approval by manager
+        if self.target_status == Product.Status.PUBLISHED:
+            all_images = list(product.images.all())
+            approved_ids = serializer.validated_data.get("approved_image_ids")
+            if all_images:
+                if approved_ids is not None:
+                    selected_set = {str(uid) for uid in approved_ids}
+                    valid_ids = {str(img.id) for img in all_images}
+                    chosen = selected_set & valid_ids
+                    if not chosen:
+                        return Response(
+                            {
+                                "approved_image_ids": (
+                                    "Please select at least 1 image to show on the marketplace."
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    first_primary_done = False
+                    for img in all_images:
+                        is_sel = str(img.id) in chosen
+                        img.is_approved = is_sel
+                        if is_sel and not first_primary_done:
+                            img.is_primary = True
+                            first_primary_done = True
+                        else:
+                            img.is_primary = False
+                        img.save(update_fields=["is_approved", "is_primary"])
+                else:
+                    # Backward-compatible default: approve all existing images
+                    product.images.update(is_approved=True)
 
         old_status = product.status
         product.status = self.target_status
@@ -202,7 +310,11 @@ class _ManagerProductDecisionView(APIView):
             message=remarks or f"Your product '{product.title}' is now {self.target_status}.",
             notification_type="PRODUCT_APPROVAL",
         )
-        return Response(ProductSerializer(product).data)
+        return Response(
+            ProductSerializer(
+                product, context={"request": request, "show_all_images": True}
+            ).data
+        )
 
 
 class ManagerApproveProductView(_ManagerProductDecisionView):

@@ -5,46 +5,87 @@ import CartDrawer from "./components/CartDrawer";
 import Footer from "./components/Footer";
 import Header from "./components/Header";
 import HeroBanner from "./components/HeroBanner";
-import LoginModal from "./components/LoginModal";
 import MissionSection from "./components/MissionSection";
 import ProductCard from "./components/ProductCard";
-import ProductModal from "./components/ProductModal";
 import ToastContainer from "./components/Toast";
 import TrackingModal from "./components/TrackingModal";
 import { ENV } from "./config/env";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { LanguageProvider, useLang } from "./context/LanguageContext";
 import { DEMO_PRODUCTS } from "./data/demoProducts";
+import AuthPage from "./pages/AuthPage";
 import AccountDashboard from "./pages/AccountDashboard";
 import DonationPage from "./pages/DonationPage";
 import HelpPage from "./pages/HelpPage";
 import ManagerDashboard from "./pages/ManagerDashboard";
+import ProductDetailPage from "./pages/ProductDetailPage";
 import SellerDashboard from "./pages/SellerDashboard";
 import { fetchPublishedProducts } from "./services/api";
 import { cartApi, ordersApi, wishlistApi } from "./services/endpoints";
 import { CATEGORY_FILTERS } from "./utils/format";
+import { buildPath, parseRoute, pushRoute } from "./utils/router";
 
 const GUEST_CART_KEY = "sharebondhon_guest_cart_v1";
 
 function ShareBondhonApp({ showToast, toasts }) {
   const { user, isAuthenticated, isSeller, isManagerOrAdmin, logout } = useAuth();
   const { t, fmtDigits } = useLang();
-  const [activeView, setActiveView] = useState("store"); // store | account | seller | manager
+
+  const initialRoute = useMemo(() => parseRoute(), []);
+  const [activeView, setActiveView] = useState(initialRoute.view);
+  const [selectedProductId, setSelectedProductId] = useState(
+    initialRoute.view === "product" ? initialRoute.productId : null
+  );
+  const [managerProductId, setManagerProductId] = useState(
+    initialRoute.view === "manager" ? initialRoute.productId : null
+  );
+  const [managerSellerId, setManagerSellerId] = useState(
+    initialRoute.view === "manager" ? initialRoute.sellerId : null
+  );
 
   const [products, setProducts] = useState([]);
   const [dataSource, setDataSource] = useState("live");
   const [loading, setLoading] = useState(true);
 
-  const [activeCategory, setActiveCategory] = useState("ALL");
+  const [activeCategory, setActiveCategory] = useState(initialRoute.category || "ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("FEATURED");
 
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [authScreen, setAuthScreen] = useState("login");
+  const [authScreen, setAuthScreen] = useState(initialRoute.authScreen || "login");
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
+
+  // Browser Back / Forward sync
+  useEffect(() => {
+    const onPopState = () => {
+      const route = parseRoute();
+      setActiveView(route.view);
+      if (route.category) setActiveCategory(route.category);
+      if (route.authScreen) setAuthScreen(route.authScreen);
+      setSelectedProductId(route.view === "product" ? route.productId : null);
+      setManagerProductId(route.view === "manager" ? route.productId : null);
+      setManagerSellerId(route.view === "manager" ? route.sellerId : null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const openAuthPage = (screen = "login") => {
+    setAuthScreen(screen);
+    setActiveView("auth");
+    pushRoute(buildPath("auth", { authScreen: screen }));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const openProductPage = (product) => {
+    setSelectedProduct(product);
+    setSelectedProductId(product.id);
+    setActiveView("product");
+    pushRoute(buildPath("product", { productId: product.id }));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   // Django ব্যাকএন্ড থেকে লাইভ পণ্য লোড
   const loadProducts = useCallback(async () => {
@@ -227,7 +268,7 @@ function ShareBondhonApp({ showToast, toasts }) {
 
   const handleAddToWishlist = async (product) => {
     if (!isAuthenticated) {
-      setIsLoginOpen(true);
+      openAuthPage("login");
       return;
     }
     try {
@@ -251,15 +292,27 @@ function ShareBondhonApp({ showToast, toasts }) {
     }
   };
 
-  const navigate = (view) => {
+  const navigate = (view, opts = {}) => {
     setActiveView(view);
-    if (view === "store") loadProducts();
+    if (view !== "manager") {
+      setManagerProductId(null);
+      setManagerSellerId(null);
+    }
+    if (view !== "product") setSelectedProductId(null);
+    if (view === "store") {
+      loadProducts();
+      pushRoute(buildPath("store", { category: opts.category ?? activeCategory }));
+    } else {
+      pushRoute(buildPath(view, opts));
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const scrollToCatalog = (categoryKey = null) => {
-    if (categoryKey) setActiveCategory(categoryKey);
-    if (activeView !== "store") setActiveView("store");
+    const nextCat = categoryKey || activeCategory || "ALL";
+    setActiveCategory(nextCat);
+    setActiveView("store");
+    pushRoute(buildPath("store", { category: nextCat }));
     setTimeout(() => {
       document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
     }, 60);
@@ -271,20 +324,16 @@ function ShareBondhonApp({ showToast, toasts }) {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         activeView={activeView}
+        activeCategory={activeCategory}
+        onSelectCategory={scrollToCatalog}
         onNavigate={navigate}
         cartCount={totalCartItems}
         onOpenCart={() => setIsCartOpen(true)}
         user={user}
         isSeller={isSeller}
         isManagerOrAdmin={isManagerOrAdmin}
-        onOpenLogin={() => {
-          setAuthScreen("login");
-          setIsLoginOpen(true);
-        }}
-        onOpenSignup={() => {
-          setAuthScreen("choose_role");
-          setIsLoginOpen(true);
-        }}
+        onOpenLogin={() => openAuthPage("login")}
+        onOpenSignup={() => openAuthPage("choose_role")}
         onLogout={async () => {
           await logout();
           setActiveView("store");
@@ -293,6 +342,14 @@ function ShareBondhonApp({ showToast, toasts }) {
       />
 
       <main>
+        {activeView === "auth" && (
+          <AuthPage
+            initialScreen={authScreen}
+            onSuccess={() => navigate("store")}
+            onBackToStore={() => navigate("store")}
+            onNotify={showToast}
+          />
+        )}
         {activeView === "account" && isAuthenticated && (
           <AccountDashboard onNotify={showToast} onNavigate={navigate} onRefreshCart={refreshCart} />
         )}
@@ -300,7 +357,33 @@ function ShareBondhonApp({ showToast, toasts }) {
           <SellerDashboard onNotify={showToast} onNavigate={navigate} />
         )}
         {activeView === "manager" && isManagerOrAdmin && (
-          <ManagerDashboard onNotify={showToast} onNavigate={navigate} />
+          <ManagerDashboard
+            initialProductId={managerProductId}
+            initialSellerId={managerSellerId}
+            onProductRouteChange={(pid) => {
+              setManagerProductId(pid);
+              setManagerSellerId(null);
+              pushRoute(buildPath("manager", { productId: pid }));
+            }}
+            onSellerRouteChange={(sid) => {
+              setManagerSellerId(sid);
+              setManagerProductId(null);
+              pushRoute(buildPath("manager", { sellerId: sid }));
+            }}
+            onNotify={showToast}
+            onNavigate={navigate}
+          />
+        )}
+        {activeView === "product" && selectedProductId && (
+          <ProductDetailPage
+            productId={selectedProductId}
+            initialProduct={selectedProduct?.id === selectedProductId ? selectedProduct : null}
+            onBack={() => navigate("store")}
+            onAddToCart={handleAddToCart}
+            onAddToWishlist={handleAddToWishlist}
+            onOpenLogin={() => openAuthPage("login")}
+            onNotify={showToast}
+          />
         )}
         {activeView === "donation" && (
           <DonationPage onNotify={showToast} onNavigate={navigate} />
@@ -413,7 +496,7 @@ function ShareBondhonApp({ showToast, toasts }) {
                         key={product.id}
                         product={product}
                         onAddToCart={handleAddToCart}
-                        onOpenDetails={setSelectedProduct}
+                        onOpenDetails={openProductPage}
                       />
                     ))}
                   </div>
@@ -429,10 +512,7 @@ function ShareBondhonApp({ showToast, toasts }) {
       <Footer
         onSelectCategory={scrollToCatalog}
         onOpenTracking={() => setIsTrackingOpen(true)}
-        onOpenSignup={() => {
-          setAuthScreen("choose_role");
-          setIsLoginOpen(true);
-        }}
+        onOpenSignup={() => openAuthPage("choose_role")}
         onNavigate={navigate}
         isAuthenticated={isAuthenticated}
         dataSource={dataSource}
@@ -446,25 +526,11 @@ function ShareBondhonApp({ showToast, toasts }) {
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveItem}
         onConfirmOrder={handleConfirmOrder}
-        onOpenLogin={() => setIsLoginOpen(true)}
+        onOpenLogin={() => openAuthPage("login")}
         onGoToAddresses={() => {
           setIsCartOpen(false);
           setActiveView("account");
         }}
-      />
-
-      <ProductModal
-        product={selectedProduct}
-        onClose={() => setSelectedProduct(null)}
-        onAddToCart={handleAddToCart}
-        onAddToWishlist={handleAddToWishlist}
-      />
-
-      <LoginModal
-        isOpen={isLoginOpen}
-        initialScreen={authScreen}
-        onClose={() => setIsLoginOpen(false)}
-        onNotify={showToast}
       />
 
       <TrackingModal isOpen={isTrackingOpen} onClose={() => setIsTrackingOpen(false)} />

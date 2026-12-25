@@ -68,6 +68,17 @@ class BaseRegistrationSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs["password"] != attrs["password_confirm"]:
             raise serializers.ValidationError({"password_confirm": "Passwords do not match."})
+
+        from core.utils import normalize_username
+
+        candidate_username = (attrs.get("username") or "").strip().lower() or normalize_username(
+            attrs["email"]
+        )
+        candidate_user = User(email=attrs["email"], username=candidate_username)
+        try:
+            password_validation.validate_password(attrs["password"], user=candidate_user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from exc
         return attrs
 
 
@@ -82,13 +93,16 @@ class CustomerRegistrationSerializer(BaseRegistrationSerializer):
         full_name = validated_data.pop("full_name")
         phone = validated_data.pop("phone", "")
         username = validated_data.pop("username", "") or None
-        user = User.objects.create_user(
-            email=validated_data["email"],
-            username=username,
-            password=validated_data["password"],
-            tc_accepted=validated_data["tc_accepted"],
-            is_verified=False,
-        )
+        try:
+            user = User.objects.create_user(
+                email=validated_data["email"],
+                username=username,
+                password=validated_data["password"],
+                tc_accepted=validated_data["tc_accepted"],
+                is_verified=False,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from exc
         CustomerProfile.objects.create(user=user, full_name=full_name, phone=phone)
         UserVerification.objects.create(
             user=user,
@@ -127,13 +141,16 @@ class SellerRegistrationSerializer(BaseRegistrationSerializer):
         shop_description = validated_data.pop("shop_description", "")
         business_type = validated_data.pop("business_type", "INDIVIDUAL")
 
-        user = User.objects.create_user(
-            email=validated_data["email"],
-            username=username,
-            password=validated_data["password"],
-            tc_accepted=validated_data["tc_accepted"],
-            is_verified=False,
-        )
+        try:
+            user = User.objects.create_user(
+                email=validated_data["email"],
+                username=username,
+                password=validated_data["password"],
+                tc_accepted=validated_data["tc_accepted"],
+                is_verified=False,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from exc
         CustomerProfile.objects.create(user=user, full_name=full_name, phone=phone)
         seller = SellerProfile.objects.create(
             user=user,

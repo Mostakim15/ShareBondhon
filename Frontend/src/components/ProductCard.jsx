@@ -30,6 +30,9 @@ export default function ProductCard({ product, onAddToCart, onOpenDetails }) {
   const { t, fmtDigits, fmtMoney, fmtStatusChip } = useLang();
   const meta = CATEGORY_META[product.categoryKey] || CATEGORY_META.SECONDHAND;
   const outOfStock = product.stock <= 0;
+  const primaryImage =
+    product.images?.find((img) => img.is_primary && img.image_url) ||
+    product.images?.find((img) => img.image_url);
 
   return (
     <article className="product-card">
@@ -51,9 +54,17 @@ export default function ProductCard({ product, onAddToCart, onOpenDetails }) {
           <span className="discount-badge">{product.discountText}</span>
         )}
 
-        <div className="product-visual-badge">
-          <CategoryVisualIcon categoryKey={product.categoryKey} />
-        </div>
+        {primaryImage ? (
+          <img
+            src={primaryImage.image_url}
+            alt={primaryImage.alt_text || product.title}
+            className="product-real-img"
+          />
+        ) : (
+          <div className="product-visual-badge">
+            <CategoryVisualIcon categoryKey={product.categoryKey} />
+          </div>
+        )}
       </div>
 
       <div className="product-body">

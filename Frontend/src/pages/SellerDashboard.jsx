@@ -8,6 +8,7 @@ import {
   Store,
   Wallet,
 } from "lucide-react";
+import ProductImageSlots from "../components/ProductImageSlots";
 import { unwrapList } from "../services/apiClient";
 import {
   categoriesApi,
@@ -31,6 +32,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
   const [walletTxs, setWalletTxs] = useState([]);
   const [payouts, setPayouts] = useState([]);
   const [docs, setDocs] = useState([]);
+  const [warnings, setWarnings] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
 
   // Forms
@@ -65,10 +67,13 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
     account_reference: "",
   });
   const [adjustDelta, setAdjustDelta] = useState({});
+  const [slotFiles, setSlotFiles] = useState({});
+  const [uploadingForId, setUploadingForId] = useState(null);
+  const [existingSlotFiles, setExistingSlotFiles] = useState({});
 
   const loadData = useCallback(async () => {
     try {
-      const [me, myProds, inv, sOrders, earn, w, wTx, pHist, dList, subList] = await Promise.all([
+      const [me, myProds, inv, sOrders, earn, w, wTx, pHist, dList, warnList, subList] = await Promise.all([
         sellersApi.me().catch(() => null),
         productsApi.myProducts().catch(() => []),
         inventoryApi.list().catch(() => []),
@@ -78,6 +83,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
         walletsApi.transactions().catch(() => []),
         walletsApi.payoutHistory().catch(() => []),
         sellersApi.documents().catch(() => []),
+        sellersApi.myWarnings().catch(() => []),
         categoriesApi.listSubs().catch(() => []),
       ]);
       setSeller(me);
@@ -90,6 +96,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
       setWalletTxs(unwrapList(wTx));
       setPayouts(unwrapList(pHist));
       setDocs(unwrapList(dList));
+      setWarnings(unwrapList(warnList));
       const subs = unwrapList(subList);
       setSubcategories(subs);
       if (subs.length) {
@@ -134,13 +141,60 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
     }
 
     try {
-      await productsApi.create(payload);
+      const created = await productsApi.create(payload);
+      const entries = Object.entries(slotFiles);
+      let uploadedCount = 0;
+      for (const [angle, info] of entries) {
+        const fd = new FormData();
+        fd.append("image_file", info.file);
+        fd.append("angle_type", angle);
+        fd.append("alt_text", `${created.title} - ${angle}`);
+        try {
+          await productsApi.uploadImage(created.id, fd);
+          uploadedCount += 1;
+        } catch (imgErr) {
+          onNotify(`${angle} ছবি আপলোড ব্যর্থ: ${imgErr.message}`, "info");
+        }
+      }
+      Object.values(slotFiles).forEach((s) => URL.revokeObjectURL(s.previewUrl));
+      setSlotFiles({});
       setProdForm((prev) => ({ ...prev, title: "", description: "", price: "", brand: "" }));
       await loadData();
-      onNotify("পণ্য ড্রাফট হিসেবে তৈরি হয়েছে! প্রকাশ করতে 'রিভিউতে পাঠান' ক্লিক করুন।", "success");
+      onNotify(
+        uploadedCount > 0
+          ? `পণ্য ও ${uploadedCount}টি ছবি তৈরি হয়েছে! এখন 'রিভিউতে পাঠান' ক্লিক করুন।`
+          : "পণ্য ড্রাফট হিসেবে তৈরি হয়েছে! চাইলে নিচ থেকে ছবি যোগ করে 'রিভিউতে পাঠান' ক্লিক করুন।",
+        "success"
+      );
     } catch (err) {
       onNotify(err.message, "info");
     }
+  };
+
+  const handleUploadExistingImages = async (product) => {
+    const entries = Object.entries(existingSlotFiles);
+    if (!entries.length) {
+      onNotify("প্রথমে অন্তত ১টি ছবি নির্বাচন করুন।", "info");
+      return;
+    }
+    let ok = 0;
+    for (const [angle, info] of entries) {
+      const fd = new FormData();
+      fd.append("image_file", info.file);
+      fd.append("angle_type", angle);
+      fd.append("alt_text", `${product.title} - ${angle}`);
+      try {
+        await productsApi.uploadImage(product.id, fd);
+        ok += 1;
+      } catch (err) {
+        onNotify(`${angle}: ${err.message}`, "info");
+      }
+    }
+    Object.values(existingSlotFiles).forEach((s) => URL.revokeObjectURL(s.previewUrl));
+    setExistingSlotFiles({});
+    setUploadingForId(null);
+    await loadData();
+    onNotify(`${ok}টি ছবি সফলভাবে আপলোড হয়েছে!`, "success");
   };
 
   return (
@@ -184,7 +238,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
 
         <div className="panel-tabs">
           {[
-            { id: "overview", label: "শপ প্রোফাইল ও KYC", icon: Store },
+            { id: "overview", label: `শপ প্রোফাইল ও KYC${warnings.length ? ` (${warnings.length})` : ""}`, icon: Store },
             { id: "products", label: `পণ্যসমূহ (${products.length})`, icon: Package },
             { id: "inventory", label: "স্টক ম্যানেজমেন্ট", icon: Boxes },
             { id: "orders", label: `সেলার অর্ডার (${orders.length})`, icon: ShoppingBag },
@@ -202,7 +256,30 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
         </div>
 
         {tab === "overview" && (
-          <div className="form-grid">
+          <>
+            {warnings.length > 0 && (
+              <div className="panel-card" style={{ borderColor: "#fdba74", background: "#fff7ed" }}>
+                <h3 style={{ color: "#9a3412" }}>
+                  ম্যানেজারের মন্তব্য ও সতর্কবার্তা ({warnings.length})
+                </h3>
+                <div className="list-stack">
+                  {warnings.map((w) => (
+                    <div key={w.id} className="list-row-card" style={{ background: "#fff" }}>
+                      <div>
+                        <span className={`status-pill ${w.warning_type === "WARNING" ? "suspended" : "pending"}`}>
+                          {w.warning_type}
+                        </span>
+                        <div style={{ marginTop: 4, fontSize: "0.9rem" }}>{w.message}</div>
+                      </div>
+                      <span className="numeric" style={{ fontSize: "0.78rem", color: "var(--color-text-subtle)" }}>
+                        {new Date(w.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="form-grid">
             <form
               className="panel-card"
               onSubmit={async (e) => {
@@ -271,6 +348,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
               ))}
             </div>
           </div>
+          </>
         )}
 
         {tab === "products" && (
@@ -376,6 +454,26 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                   </div>
                 </div>
               )}
+              <ProductImageSlots
+                productType={prodType}
+                selectedFiles={slotFiles}
+                onSelectFile={(angle, info) =>
+                  setSlotFiles((prev) => {
+                    if (prev[angle]?.previewUrl) URL.revokeObjectURL(prev[angle].previewUrl);
+                    return { ...prev, [angle]: info };
+                  })
+                }
+                onRemoveFile={(angle) =>
+                  setSlotFiles((prev) => {
+                    if (prev[angle]?.previewUrl) URL.revokeObjectURL(prev[angle].previewUrl);
+                    const next = { ...prev };
+                    delete next[angle];
+                    return next;
+                  })
+                }
+                onError={(msg) => onNotify(msg, "info")}
+              />
+
               <button type="submit" className="btn-cta">পণ্য তৈরি করুন (Draft)</button>
             </form>
 
@@ -395,31 +493,91 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                   <tbody>
                     {products.map((p) => (
                       <tr key={p.id}>
-                        <td><strong>{p.title}</strong></td>
+                        <td><strong>{p.title}</strong><div style={{ fontSize: "0.78rem", color: "var(--color-text-subtle)" }}>ছবি: {p.images?.length || 0}/4</div></td>
                         <td className="numeric">{formatBDT(p.price)}</td>
                         <td className="numeric">{p.available_quantity}</td>
                         <td><span className={`status-pill ${p.status.toLowerCase()}`}>{p.status}</span></td>
                         <td>
-                          {p.status === "DRAFT" && (
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             <button
                               type="button"
-                              className="btn-primary"
+                              className="btn-outline"
                               style={{ height: 32, fontSize: "0.8rem" }}
-                              onClick={async () => {
-                                await productsApi.submit(p.id);
-                                loadData();
-                                onNotify("রিভিউয়ের জন্য জমা দেওয়া হয়েছে!", "success");
+                              onClick={() => {
+                                setExistingSlotFiles({});
+                                setUploadingForId(uploadingForId === p.id ? null : p.id);
                               }}
                             >
-                              রিভিউতে পাঠান
+                              ছবি যোগ
                             </button>
-                          )}
+                            {p.status === "DRAFT" && (
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ height: 32, fontSize: "0.8rem" }}
+                                onClick={async () => {
+                                  await productsApi.submit(p.id);
+                                  loadData();
+                                  onNotify("রিভিউয়ের জন্য জমা দেওয়া হয়েছে!", "success");
+                                }}
+                              >
+                                রিভিউতে পাঠান
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {uploadingForId && (() => {
+                const target = products.find((item) => item.id === uploadingForId);
+                if (!target) return null;
+                const guessedType = target.medicine_details
+                  ? "MEDICINE"
+                  : target.book_details
+                    ? "BOOK"
+                    : target.clothing_details
+                      ? "CLOTHING"
+                      : "GENERAL";
+                return (
+                  <div className="panel-card" style={{ marginTop: 14, background: "var(--color-bg)" }}>
+                    <h4>"{target.title}" — ছবি আপলোড / পরিবর্তন করুন</h4>
+                    <ProductImageSlots
+                      productType={guessedType}
+                      selectedFiles={existingSlotFiles}
+                      onSelectFile={(angle, info) =>
+                        setExistingSlotFiles((prev) => ({ ...prev, [angle]: info }))
+                      }
+                      onRemoveFile={(angle) =>
+                        setExistingSlotFiles((prev) => {
+                          const next = { ...prev };
+                          delete next[angle];
+                          return next;
+                        })
+                      }
+                      onError={(msg) => onNotify(msg, "info")}
+                    />
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => handleUploadExistingImages(target)}
+                      >
+                        আপলোড সম্পন্ন করুন
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        onClick={() => setUploadingForId(null)}
+                      >
+                        বন্ধ করুন
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </>
         )}
