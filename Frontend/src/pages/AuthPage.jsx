@@ -256,6 +256,20 @@ export default function AuthPage({
       </div>
 
       <div className={`auth-page-card ${screen === "choose_role" || screen === "register_seller" ? "wide" : ""}`}>
+        {/* ব্র্যান্ড লোগো */}
+        <div className="auth-brand-wrap">
+          <picture>
+            <source srcSet="/brand/sharebondhon-logo-transparent.webp" type="image/webp" />
+            <img
+              src="/brand/sharebondhon-logo-transparent.png"
+              alt="শেয়ারবন্ধন — ShareBondhon"
+              className="auth-brand-logo"
+              width="148"
+              height="74"
+            />
+          </picture>
+        </div>
+
         {/* পেজ হেডার */}
         <div style={{ marginBottom: 18 }}>
           {screen === "login" && (

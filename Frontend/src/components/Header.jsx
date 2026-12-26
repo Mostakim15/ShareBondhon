@@ -29,22 +29,23 @@ export default function Header({
         <a
           href="#top"
           className="brand-link"
+          aria-label={t.brandName}
           onClick={(e) => {
             e.preventDefault();
             onNavigate("store");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
-          <span className="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <path d="M12 3L4 7.5V16.5L12 21L20 16.5V7.5L12 3Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-              <path d="M9 12.2L11.2 14.4L15.4 9.8" stroke="#FDBA74" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          <span className="brand-text-wrap">
-            <span className="brand-title">{t.brandName}</span>
-            <span className="brand-tagline">{t.brandTagline}</span>
-          </span>
+          <picture className="brand-logo-wrap">
+            <source srcSet="/brand/sharebondhon-logo-transparent.webp" type="image/webp" />
+            <img
+              src="/brand/sharebondhon-logo-transparent.png"
+              alt="শেয়ারবন্ধন — ShareBondhon"
+              className="brand-logo-img"
+              width="124"
+              height="62"
+            />
+          </picture>
         </a>
 
         {/* মাঝখান: লাইভ সার্চ বার (ডেস্কটপ) */}

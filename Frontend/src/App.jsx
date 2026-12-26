@@ -6,6 +6,7 @@ import Footer from "./components/Footer";
 import Header from "./components/Header";
 import HeroBanner from "./components/HeroBanner";
 import MissionSection from "./components/MissionSection";
+import MobileBottomNav from "./components/MobileBottomNav";
 import ProductCard from "./components/ProductCard";
 import ToastContainer from "./components/Toast";
 import TrackingModal from "./components/TrackingModal";
@@ -534,6 +535,15 @@ function ShareBondhonApp({ showToast, toasts }) {
       />
 
       <TrackingModal isOpen={isTrackingOpen} onClose={() => setIsTrackingOpen(false)} />
+
+      <MobileBottomNav
+        activeView={activeView}
+        cartCount={totalCartItems}
+        isAuthenticated={isAuthenticated}
+        onNavigate={navigate}
+        onOpenCart={() => setIsCartOpen(true)}
+        onOpenLogin={() => openAuthPage("login")}
+      />
 
       <ToastContainer toasts={toasts} />
     </div>

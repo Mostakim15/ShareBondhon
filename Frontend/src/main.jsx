@@ -5,6 +5,7 @@ import "./styles/fonts.css";
 import "./styles/theme.css";
 import "./styles/app.css";
 import "./styles/panels.css";
+import "./styles/mobile.css";
 import App from "./App.jsx";
 
 createRoot(document.getElementById("root")).render(

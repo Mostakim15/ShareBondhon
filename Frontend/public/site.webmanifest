@@ -1,0 +1,21 @@
+{
+  "name": "ShareBondhon Mart — শেয়ারবন্ধন মার্ট",
+  "short_name": "ShareBondhon",
+  "description": "বাংলাদেশজুড়ে যাচাইকৃত ওষুধ, সাশ্রয়ী বই, কাপড়, সেকেন্ড-হ্যান্ড পণ্য ও অনুদানের বিশ্বস্ত সামাজিক প্ল্যাটফর্ম।",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#0F766E",
+  "icons": [
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

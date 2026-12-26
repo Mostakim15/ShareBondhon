@@ -25,7 +25,16 @@ export default function Footer({
       <div className="container">
         <div className="footer-grid">
           <div className="footer-col">
-            <div className="footer-brand-title">{t.brandName}</div>
+            <picture className="footer-brand-logo-wrap">
+              <source srcSet="/brand/sharebondhon-logo-pill.webp" type="image/webp" />
+              <img
+                src="/brand/sharebondhon-logo-pill.png"
+                alt={t.brandName}
+                className="footer-brand-logo"
+                width="172"
+                height="88"
+              />
+            </picture>
             <p style={{ fontSize: "0.88rem", opacity: 0.85, maxWidth: 340, marginBottom: 14 }}>
               {isBn
                 ? "বাংলাদেশজুড়ে অপচয় কমানো, ব্যবহারযোগ্য পণ্য পুনর্ব্যবহার, অনুদান ও আইনসম্মত ওষুধ সহায়তার একটি বিশ্বস্ত সামাজিক প্ল্যাটফর্ম।"
