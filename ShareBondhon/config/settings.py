@@ -106,6 +106,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
+    "drf_spectacular_sidecar",
     "corsheaders",
     # ShareBondhon domain apps (18 modular business modules)
     "apps.accounts.apps.AccountsConfig",
@@ -222,6 +223,10 @@ SPECTACULAR_SETTINGS = {
     ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Self-hosted Swagger UI & ReDoc assets (served via WhiteNoise — zero jsdelivr CDN errors)
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "REDOC_DIST": "SIDECAR",
     "TAGS": [
         {"name": "System", "description": "Health check and API metadata."},
         {"name": "Accounts", "description": "Authentication, OTP verification, profiles, and recovery."},
