@@ -12,6 +12,7 @@ import {
   User,
 } from "lucide-react";
 import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { SeeMoreBar, useListLimits } from "../components/ListControls";
 import { useLang } from "../context/LanguageContext";
 import { dashboardApi } from "../services/endpoints";
@@ -54,8 +55,10 @@ export default function ManagerUserReviewPage({
     return (
       <section className="panel-page">
         <div className="container" style={{ maxWidth: 980 }}>
-          <div className="empty-state">
-            <h3>{tr("ইউজারের তথ্য লোড হচ্ছে...", "Loading user details...")}</h3>
+          <div className="empty-state" style={{ padding: "22px 16px" }}>
+            <ShareBondhonLoader
+              message={tr("ইউজারের তথ্য লোড হচ্ছে...", "Loading user details...")}
+            />
           </div>
         </div>
       </section>

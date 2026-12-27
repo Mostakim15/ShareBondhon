@@ -10,6 +10,7 @@ import {
   Zap,
 } from "lucide-react";
 import { SeeMoreBar, useListLimits } from "../components/ListControls";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { useLang } from "../context/LanguageContext";
 import { shippingApi } from "../services/endpoints";
 import { fmtDateTime } from "../utils/format";
@@ -426,9 +427,10 @@ export default function ManagerAutoShippingTab({
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {loadingProviders ? (
-            <span style={{ fontSize: "0.84rem", color: "var(--color-text-muted)" }}>
-              {tr("কুরিয়ার লোড হচ্ছে...", "Loading providers...")}
-            </span>
+            <ShareBondhonLoader
+              size="sm"
+              message={tr("কুরিয়ার লোড হচ্ছে...", "Loading providers...")}
+            />
           ) : (
             providers.map((p) => {
               const isSelected = activeProvider === p.key;

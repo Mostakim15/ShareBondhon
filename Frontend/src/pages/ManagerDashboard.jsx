@@ -17,6 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import { SeeMoreBar, useListLimits } from "../components/ListControls";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { PayoutDetailsGrid } from "../components/PayoutFields";
 import ManagerAutoShippingTab from "./ManagerAutoShippingTab";
 import ManagerFulfillmentDetailPage from "./ManagerFulfillmentDetailPage";
@@ -59,6 +60,7 @@ export default function ManagerDashboard({
   const tr = (bn, en) => (isBn ? bn : en);
 
   const [tab, setTab] = useState("overview");
+  const [initialLoading, setInitialLoading] = useState(true);
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
   const [userSearch, setUserSearch] = useState("");
@@ -206,6 +208,7 @@ export default function ManagerDashboard({
     setAuditLogs(unwrapList(logs));
     setPayoutRequests(unwrapList(payoutList));
     setRefundAppeals(unwrapList(refundList));
+    setInitialLoading(false);
   }, []);
 
   useEffect(() => {
@@ -326,6 +329,24 @@ export default function ManagerDashboard({
         }}
         onNotify={onNotify}
       />
+    );
+  }
+
+  if (initialLoading && !overview) {
+    return (
+      <section className="panel-page">
+        <div className="container">
+          <div className="panel-card">
+            <ShareBondhonLoader
+              message={tr("ম্যানেজার ড্যাশবোর্ড লোড হচ্ছে...", "Loading Manager Dashboard...")}
+              subtitle={tr(
+                "অর্ডার, সেলার, পেমেন্ট ও শিপিং ডেটা সংগ্রহ করা হচ্ছে",
+                "Collecting orders, sellers, payments, and shipping data"
+              )}
+            />
+          </div>
+        </div>
+      </section>
     );
   }
 

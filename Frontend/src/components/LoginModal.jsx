@@ -380,31 +380,33 @@ export default function LoginModal({
               </button>
             </div>
 
-            <details className="auth-demo-toggle">
-              <summary>
-                {isBn ? "ডেভেলপার / টেস্টিং ডেমো অ্যাকাউন্ট" : "Developer / testing demo accounts"}
-              </summary>
-              <div className="demo-hint" style={{ marginTop: 8, textAlign: "left" }}>
-                <div className="numeric" style={{ fontSize: "0.78rem" }}>
-                  Password: <strong>ShareBondhon@2026!</strong>
+            {import.meta.env.DEV && (
+              <details className="auth-demo-toggle">
+                <summary>
+                  {isBn ? "ডেভেলপার / টেস্টিং ডেমো অ্যাকাউন্ট" : "Developer / testing demo accounts"}
+                </summary>
+                <div className="demo-hint" style={{ marginTop: 8, textAlign: "left" }}>
+                  <div className="numeric" style={{ fontSize: "0.78rem" }}>
+                    Password: <strong>ShareBondhon@2026!</strong>
+                  </div>
+                  <div className="quick-role-grid">
+                    {DEMO_ACCOUNTS.map((acc) => (
+                      <button
+                        key={acc.email}
+                        type="button"
+                        className="quick-role-btn"
+                        onClick={() => {
+                          setEmail(acc.email);
+                          setPassword("ShareBondhon@2026!");
+                        }}
+                      >
+                        {acc.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="quick-role-grid">
-                  {DEMO_ACCOUNTS.map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      className="quick-role-btn"
-                      onClick={() => {
-                        setEmail(acc.email);
-                        setPassword("ShareBondhon@2026!");
-                      }}
-                    >
-                      {acc.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </details>
+              </details>
+            )}
           </>
         )}
 

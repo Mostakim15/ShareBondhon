@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { SeeMoreBar, useListLimits } from "../components/ListControls";
 import { useLang } from "../context/LanguageContext";
 import { sellersApi } from "../services/endpoints";
@@ -127,8 +128,10 @@ export default function ManagerSellerReviewPage({
     return (
       <section className="panel-page">
         <div className="container" style={{ maxWidth: 960 }}>
-          <div className="empty-state">
-            <h3>{tr("সেলারের তথ্য লোড হচ্ছে...", "Loading seller details...")}</h3>
+          <div className="empty-state" style={{ padding: "22px 16px" }}>
+            <ShareBondhonLoader
+              message={tr("সেলারের তথ্য লোড হচ্ছে...", "Loading seller details...")}
+            />
           </div>
         </div>
       </section>

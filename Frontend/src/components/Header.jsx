@@ -1,4 +1,5 @@
 import { LayoutDashboard, LogOut, Search, ShoppingCart, Store, User, X } from "lucide-react";
+import BrandLogo from "./BrandLogo";
 import { useLang } from "../context/LanguageContext";
 
 // পরিচ্ছন্ন স্টিকি হেডার + নিচে ক্যাটাগরি রিবন
@@ -36,16 +37,7 @@ export default function Header({
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
-          <picture className="brand-logo-wrap">
-            <source srcSet="/brand/sharebondhon-logo-transparent.webp" type="image/webp" />
-            <img
-              src="/brand/sharebondhon-logo-transparent.png"
-              alt="শেয়ারবন্ধন — ShareBondhon"
-              className="brand-logo-img"
-              width="124"
-              height="62"
-            />
-          </picture>
+          <BrandLogo variant="header" />
         </a>
 
         {/* মাঝখান: লাইভ সার্চ বার (ডেস্কটপ) */}

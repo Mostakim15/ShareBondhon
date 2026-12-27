@@ -21,6 +21,7 @@ import {
   matchSearch,
   useListLimits,
 } from "../components/ListControls";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { unwrapList } from "../services/apiClient";
@@ -339,9 +340,10 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
         </div>
 
         {loading && (
-          <p style={{ color: "var(--color-text-muted)", marginBottom: 12 }}>
-            {tr("ডেটা লোড হচ্ছে...", "Loading data...")}
-          </p>
+          <ShareBondhonLoader
+            size="sm"
+            message={tr("ডেটা লোড হচ্ছে...", "Loading data...")}
+          />
         )}
 
         {/* অর্ডার */}

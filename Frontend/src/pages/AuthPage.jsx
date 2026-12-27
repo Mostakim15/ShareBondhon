@@ -9,6 +9,7 @@ import {
   Store,
   UserPlus,
 } from "lucide-react";
+import BrandLogo from "../components/BrandLogo";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
@@ -297,16 +298,7 @@ export default function AuthPage({
       <div className={`auth-page-card ${screen === "choose_role" || screen === "register_seller" ? "wide" : ""}`}>
         {/* ব্র্যান্ড লোগো */}
         <div className="auth-brand-wrap">
-          <picture>
-            <source srcSet="/brand/sharebondhon-logo-transparent.webp" type="image/webp" />
-            <img
-              src="/brand/sharebondhon-logo-transparent.png"
-              alt="শেয়ারবন্ধন — ShareBondhon"
-              className="auth-brand-logo"
-              width="148"
-              height="74"
-            />
-          </picture>
+          <BrandLogo variant="auth" />
         </div>
 
         {/* পেজ হেডার */}
@@ -462,31 +454,33 @@ export default function AuthPage({
               </button>
             </div>
 
-            <details className="auth-demo-toggle">
-              <summary>
-                {isBn ? "ডেভেলপার / টেস্টিং ডেমো অ্যাকাউন্ট" : "Developer / testing demo accounts"}
-              </summary>
-              <div className="demo-hint" style={{ marginTop: 8, textAlign: "left" }}>
-                <div className="numeric" style={{ fontSize: "0.78rem" }}>
-                  Password: <strong>ShareBondhon@2026!</strong>
+            {import.meta.env.DEV && (
+              <details className="auth-demo-toggle">
+                <summary>
+                  {isBn ? "ডেভেলপার / টেস্টিং ডেমো অ্যাকাউন্ট" : "Developer / testing demo accounts"}
+                </summary>
+                <div className="demo-hint" style={{ marginTop: 8, textAlign: "left" }}>
+                  <div className="numeric" style={{ fontSize: "0.78rem" }}>
+                    Password: <strong>ShareBondhon@2026!</strong>
+                  </div>
+                  <div className="quick-role-grid">
+                    {DEMO_ACCOUNTS.map((acc) => (
+                      <button
+                        key={acc.email}
+                        type="button"
+                        className="quick-role-btn"
+                        onClick={() => {
+                          setEmail(acc.email);
+                          setPassword("ShareBondhon@2026!");
+                        }}
+                      >
+                        {acc.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="quick-role-grid">
-                  {DEMO_ACCOUNTS.map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      className="quick-role-btn"
-                      onClick={() => {
-                        setEmail(acc.email);
-                        setPassword("ShareBondhon@2026!");
-                      }}
-                    >
-                      {acc.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </details>
+              </details>
+            )}
           </>
         )}
 

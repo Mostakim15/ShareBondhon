@@ -11,6 +11,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { unwrapList } from "../services/apiClient";
 import { addressesApi, shippingApi } from "../services/endpoints";
 
@@ -160,6 +161,16 @@ export default function CartPage({
 
   return (
     <section className="panel-page">
+      {submitting && (
+        <ShareBondhonLoader
+          overlay
+          message={tr("অর্ডার কনফার্ম হচ্ছে...", "Confirming your order...")}
+          subtitle={tr(
+            "দয়া করে পেজটি বন্ধ করবেন না",
+            "Please do not close this page"
+          )}
+        />
+      )}
       <div className="container" style={{ maxWidth: 1140 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
           <button type="button" className="auth-back-btn" onClick={onGoToStore}>

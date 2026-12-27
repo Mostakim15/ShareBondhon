@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SearchX } from "lucide-react";
 
 import CartDrawer from "./components/CartDrawer";
@@ -9,24 +9,30 @@ import HeroBanner from "./components/HeroBanner";
 import MobileBottomNav from "./components/MobileBottomNav";
 import OfferBannerStrip from "./components/OfferBannerStrip";
 import ProductCard from "./components/ProductCard";
+import ShareBondhonLoader from "./components/ShareBondhonLoader";
 import ToastContainer from "./components/Toast";
 import TrackingModal from "./components/TrackingModal";
 import { ENV } from "./config/env";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { LanguageProvider, useLang } from "./context/LanguageContext";
 import { DEMO_PRODUCTS } from "./data/demoProducts";
-import AuthPage from "./pages/AuthPage";
-import AccountDashboard from "./pages/AccountDashboard";
-import CartPage from "./pages/CartPage";
-import DonationPage from "./pages/DonationPage";
-import HelpPage from "./pages/HelpPage";
-import ManagerDashboard from "./pages/ManagerDashboard";
-import ProductDetailPage from "./pages/ProductDetailPage";
-import SellerDashboard from "./pages/SellerDashboard";
 import { fetchPublishedProductsPage } from "./services/api";
 import { cartApi, ordersApi, wishlistApi } from "./services/endpoints";
 import { CATEGORY_FILTERS } from "./utils/format";
 import { buildPath, parseRoute, pushRoute } from "./utils/router";
+
+// Route-level code splitting: visitors only download the page they actually open
+const AuthPage = lazy(() => import("./pages/AuthPage"));
+const AccountDashboard = lazy(() => import("./pages/AccountDashboard"));
+const CartPage = lazy(() => import("./pages/CartPage"));
+const DonationPage = lazy(() => import("./pages/DonationPage"));
+const HelpPage = lazy(() => import("./pages/HelpPage"));
+const ManagerDashboard = lazy(() => import("./pages/ManagerDashboard"));
+const ProductDetailPage = lazy(() => import("./pages/ProductDetailPage"));
+const SellerDashboard = lazy(() => import("./pages/SellerDashboard"));
+const LoadingPreviewPage = import.meta.env.DEV
+  ? lazy(() => import("./pages/LoadingPreviewPage"))
+  : null;
 
 const GUEST_CART_KEY = "sharebondhon_guest_cart_v1";
 const AUTH_RETURN_KEY = "sharebondhon_auth_return_v1";
@@ -561,6 +567,19 @@ function ShareBondhonApp({ showToast, toasts }) {
       />
 
       <main>
+        <Suspense
+          fallback={
+            <div className="container" style={{ padding: "48px 16px" }}>
+              <ShareBondhonLoader
+                message={tr("পেজ লোড হচ্ছে...", "Loading page...")}
+                subtitle={tr(
+                  "সেলার, পণ্য ও ক্রেতার মধ্যে সংযোগ স্থাপন হচ্ছে",
+                  "Connecting sellers, products, and customers"
+                )}
+              />
+            </div>
+          }
+        >
         {activeView === "auth" && (
           <AuthPage
             initialScreen={authScreen}
@@ -655,6 +674,10 @@ function ShareBondhonApp({ showToast, toasts }) {
             onOpenTracking={() => setIsTrackingOpen(true)}
           />
         )}
+        {import.meta.env.DEV && activeView === "loading-preview" && LoadingPreviewPage && (
+          <LoadingPreviewPage onBack={() => navigate("store")} />
+        )}
+        </Suspense>
 
         {activeView === "store" && (
           <>
@@ -725,7 +748,15 @@ function ShareBondhonApp({ showToast, toasts }) {
                 </div>
 
                 {loading ? (
-                  <div className="empty-state"><h3>{t.loadingProducts}</h3></div>
+                  <div className="empty-state" style={{ padding: "22px 16px" }}>
+                    <ShareBondhonLoader
+                      message={t.loadingProducts}
+                      subtitle={tr(
+                        "সেলার, পণ্য ও ক্রেতার মধ্যে সংযোগ স্থাপন হচ্ছে",
+                        "Connecting sellers, products, and customers"
+                      )}
+                    />
+                  </div>
                 ) : filteredProducts.length === 0 ? (
                   <div className="empty-state">
                     <SearchX size={40} strokeWidth={1.6} />
@@ -758,9 +789,10 @@ function ShareBondhonApp({ showToast, toasts }) {
                       }}
                     >
                       {loadingMore && (
-                        <span style={{ fontSize: "0.9rem", color: "var(--color-text-muted)", fontWeight: 600 }}>
-                          {tr("আরো পণ্য লোড হচ্ছে...", "Loading more products...")}
-                        </span>
+                        <ShareBondhonLoader
+                          size="sm"
+                          message={tr("আরো পণ্য লোড হচ্ছে...", "Loading more products...")}
+                        />
                       )}
                       {!loadingMore && hasMoreProducts && (
                         <button

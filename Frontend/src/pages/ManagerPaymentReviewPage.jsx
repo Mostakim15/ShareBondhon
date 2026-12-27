@@ -11,6 +11,7 @@ import {
   User,
 } from "lucide-react";
 import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { useLang } from "../context/LanguageContext";
 import { apiRequest } from "../services/apiClient";
 import { paymentsApi } from "../services/endpoints";
@@ -96,8 +97,10 @@ export default function ManagerPaymentReviewPage({
     return (
       <section className="panel-page">
         <div className="container" style={{ maxWidth: 980 }}>
-          <div className="empty-state">
-            <h3>{tr("পেমেন্ট তথ্য লোড হচ্ছে...", "Loading payment details...")}</h3>
+          <div className="empty-state" style={{ padding: "22px 16px" }}>
+            <ShareBondhonLoader
+              message={tr("পেমেন্ট তথ্য লোড হচ্ছে...", "Loading payment details...")}
+            />
           </div>
         </div>
       </section>

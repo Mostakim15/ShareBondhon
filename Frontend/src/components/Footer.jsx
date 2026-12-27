@@ -1,4 +1,5 @@
 import { Mail, MapPin, Phone } from "lucide-react";
+import BrandLogo from "./BrandLogo";
 import { useLang } from "../context/LanguageContext";
 import { CATEGORY_FILTERS } from "../utils/format";
 
@@ -25,16 +26,9 @@ export default function Footer({
       <div className="container">
         <div className="footer-grid">
           <div className="footer-col">
-            <picture className="footer-brand-logo-wrap">
-              <source srcSet="/brand/sharebondhon-logo-pill.webp" type="image/webp" />
-              <img
-                src="/brand/sharebondhon-logo-pill.png"
-                alt={t.brandName}
-                className="footer-brand-logo"
-                width="172"
-                height="88"
-              />
-            </picture>
+            <div className="footer-brand-logo-wrap">
+              <BrandLogo variant="footer" />
+            </div>
             <p style={{ fontSize: "0.88rem", opacity: 0.85, maxWidth: 340, marginBottom: 14 }}>
               {isBn
                 ? "বাংলাদেশজুড়ে অপচয় কমানো, ব্যবহারযোগ্য পণ্য পুনর্ব্যবহার, অনুদান ও আইনসম্মত ওষুধ সহায়তার একটি বিশ্বস্ত সামাজিক প্ল্যাটফর্ম।"

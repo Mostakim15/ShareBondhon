@@ -1719,3 +1719,400 @@
     display: none;
   }
 }
+
+/* ==========================================================================
+   ShareBondhon 3-Icon Orbit Loader (Seller ↔ Product ↔ Customer)
+   ========================================================================== */
+.sb-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  padding: 36px 16px;
+}
+
+.sb-loader--sm {
+  flex-direction: row;
+  gap: 12px;
+  padding: 12px 16px;
+  width: auto;
+}
+
+.sb-loader-stage {
+  position: relative;
+  width: 280px;
+  height: 120px;
+  max-width: 100%;
+}
+
+.sb-loader--sm .sb-loader-stage {
+  width: 132px;
+  height: 58px;
+  flex-shrink: 0;
+}
+
+.sb-loader-halo {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 170px;
+  height: 82px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(15, 118, 110, 0.14) 0%,
+    rgba(234, 88, 12, 0.08) 52%,
+    transparent 74%
+  );
+  animation: sbHaloPulse 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sb-loader--sm .sb-loader-halo {
+  width: 96px;
+  height: 46px;
+}
+
+.sb-loader-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.sb-loader-path {
+  animation: sbDashFlow 1.8s linear infinite;
+}
+
+.sb-loader-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+}
+
+.sb-loader-node--seller {
+  left: 16.4%;
+  top: 68.3%;
+}
+
+.sb-loader-node--product {
+  left: 50%;
+  top: 23.3%;
+}
+
+.sb-loader-node--customer {
+  left: 83.6%;
+  top: 68.3%;
+}
+
+.sb-loader-badge {
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 2px solid #e2e8f0;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+  transition: transform 0.25s ease;
+}
+
+.sb-loader--sm .sb-loader-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border-width: 1.5px;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+.sb-loader-node--seller .sb-loader-badge {
+  color: #0f766e;
+  border-color: #99f6e4;
+  animation: sbNodeOrbit 2.4s ease-in-out infinite 0s;
+}
+
+.sb-loader-node--product .sb-loader-badge {
+  color: #ea580c;
+  border-color: #fed7aa;
+  background: #fffaf5;
+  animation: sbNodeOrbitOrange 2.4s ease-in-out infinite 0.8s;
+}
+
+.sb-loader-node--customer .sb-loader-badge {
+  color: #0d9488;
+  border-color: #a7f3d0;
+  animation: sbNodeOrbit 2.4s ease-in-out infinite 1.6s;
+}
+
+.sb-loader-cap {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.sb-loader-text {
+  margin-top: 10px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.sb-loader--sm .sb-loader-text {
+  margin-top: 0;
+  font-size: 0.88rem;
+  color: #475569;
+}
+
+.sb-loader-sub {
+  margin-top: 4px;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+@keyframes sbDashFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes sbHaloPulse {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.95);
+    opacity: 0.75;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes sbNodeOrbit {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+  }
+  18% {
+    transform: translateY(-6px) scale(1.1);
+    box-shadow: 0 12px 26px rgba(15, 118, 110, 0.28);
+    border-color: #0f766e;
+  }
+  38% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sbNodeOrbitOrange {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+  }
+  18% {
+    transform: translateY(-6px) scale(1.12);
+    box-shadow: 0 12px 26px rgba(234, 88, 12, 0.3);
+    border-color: #ea580c;
+  }
+  38% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-loader-path,
+  .sb-loader-halo,
+  .sb-loader-node .sb-loader-badge {
+    animation: none;
+  }
+}
+
+.sb-loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(5px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.sb-loader-overlay-card {
+  width: 100%;
+  max-width: 390px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  padding: 8px 16px;
+}
+
+.sb-loader--in-overlay {
+  padding: 26px 14px 24px;
+}
+
+/* ==========================================================================
+   Pure-Vector BrandLogo (Crisp at every resolution / DPI)
+   ========================================================================== */
+.sb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  line-height: 1;
+  user-select: none;
+}
+
+.sb-brand-mark {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  display: block;
+  filter: drop-shadow(0 4px 10px rgba(15, 118, 110, 0.22));
+  transition: transform 180ms ease;
+}
+
+.brand-link:hover .sb-brand-mark {
+  transform: translateY(-1px) scale(1.03);
+}
+
+.sb-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sb-brand-title {
+  font-family: "Hind Siliguri", "Inter", system-ui, sans-serif;
+  font-size: 1.42rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sb-brand-primary {
+  color: #0f766e;
+}
+
+.sb-brand-accent {
+  color: #ea580c;
+}
+
+.sb-brand-sub {
+  font-family: "Inter", "Hind Siliguri", system-ui, sans-serif;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #64748b;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Auth page (larger showcase) */
+.sb-brand--auth {
+  gap: 13px;
+}
+
+.sb-brand--auth .sb-brand-mark {
+  width: 54px;
+  height: 54px;
+}
+
+.sb-brand--auth .sb-brand-title {
+  font-size: 1.85rem;
+}
+
+.sb-brand--auth .sb-brand-sub {
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+}
+
+/* Footer (inverted crisp light-on-dark) */
+.sb-brand--footer .sb-brand-mark {
+  width: 48px;
+  height: 48px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.22));
+}
+
+.sb-brand--footer .sb-brand-title {
+  font-size: 1.56rem;
+}
+
+.sb-brand--footer .sb-brand-primary {
+  color: #ffffff;
+}
+
+.sb-brand--footer .sb-brand-accent {
+  color: #fdba74;
+}
+
+.sb-brand--footer .sb-brand-sub {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+@media (max-width: 767px) {
+  .sb-brand {
+    gap: 8px;
+  }
+  .sb-brand-mark {
+    width: 34px;
+    height: 34px;
+  }
+  .sb-brand-title {
+    font-size: 1.18rem;
+  }
+  .sb-brand-sub {
+    font-size: 0.54rem;
+    letter-spacing: 0.1em;
+  }
+}
+
+/* Exact Uploaded ShareBondhon Logo (v2 — Alpha-Matted & Retina-Sharpened) */
+.sb-logo-pic {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+}
+
+.sb-logo-img {
+  display: block;
+  width: auto;
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+}
+
+.sb-logo-img--header {
+  height: 54px;
+}
+
+.sb-logo-img--auth {
+  height: 76px;
+}
+
+.sb-logo-img--footer {
+  height: 74px;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+@media (max-width: 767px) {
+  .sb-logo-img--header {
+    height: 40px;
+  }
+}

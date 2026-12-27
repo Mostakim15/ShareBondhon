@@ -16,6 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import { SeeMoreBar, useListLimits } from "../components/ListControls";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { normalizeProduct } from "../services/api";
@@ -148,7 +149,15 @@ export default function ProductDetailPage({
     return (
       <section className="panel-page">
         <div className="container">
-          <div className="empty-state"><h3>{t.loadingProducts}</h3></div>
+          <div className="empty-state" style={{ padding: "22px 16px" }}>
+            <ShareBondhonLoader
+              message={t.loadingProducts}
+              subtitle={tr(
+                "পণ্যের বিস্তারিত ও রিভিউ লোড হচ্ছে",
+                "Loading product details and reviews"
+              )}
+            />
+          </div>
         </div>
       </section>
     );

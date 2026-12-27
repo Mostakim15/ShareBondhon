@@ -31,6 +31,7 @@ import {
   validatePayoutInput,
 } from "../components/PayoutFields";
 import ProductImageSlots from "../components/ProductImageSlots";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { useLang } from "../context/LanguageContext";
 import { unwrapList } from "../services/apiClient";
 import { fmtDateTime } from "../utils/format";
@@ -220,6 +221,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
   const [slotFiles, setSlotFiles] = useState({});
   const [uploadingForId, setUploadingForId] = useState(null);
   const [existingSlotFiles, setExistingSlotFiles] = useState({});
+  const [initialLoading, setInitialLoading] = useState(true);
 
   const loadData = useCallback(async () => {
     try {
@@ -266,6 +268,8 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
       }
     } catch (err) {
       onNotify(err.message, "info");
+    } finally {
+      setInitialLoading(false);
     }
   }, [onNotify]);
 
@@ -651,6 +655,24 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
       : walletFilter === "ADD"
         ? addMoneyTxs
         : walletTxs;
+
+  if (initialLoading) {
+    return (
+      <section className="panel-page">
+        <div className="container">
+          <div className="panel-card">
+            <ShareBondhonLoader
+              message={tr("বিক্রেতা ড্যাশবোর্ড লোড হচ্ছে...", "Loading Seller Dashboard...")}
+              subtitle={tr(
+                "আপনার পণ্য, অর্ডার ও ওয়ালেট তথ্য আনা হচ্ছে",
+                "Fetching your products, orders, and wallet details"
+              )}
+            />
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="panel-page">

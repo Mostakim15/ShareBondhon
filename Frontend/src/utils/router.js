@@ -57,6 +57,9 @@ export function parseRoute(pathname = window.location.pathname, search = window.
   if (clean === "/cart") {
     return { view: "cart" };
   }
+  if (clean === "/loading-preview") {
+    return { view: "loading-preview" };
+  }
   if (clean === "/login") {
     return { view: "auth", authScreen: "login" };
   }
@@ -103,6 +106,8 @@ export function buildPath(view, opts = {}) {
       return "/help";
     case "cart":
       return "/cart";
+    case "loading-preview":
+      return "/loading-preview";
     case "auth":
       return opts.authScreen === "choose_role" ? "/signup" : "/login";
     case "account":
