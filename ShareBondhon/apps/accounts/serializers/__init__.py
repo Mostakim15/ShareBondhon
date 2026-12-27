@@ -214,6 +214,7 @@ class UserMeSerializer(serializers.ModelSerializer):
     seller_status = serializers.SerializerMethodField()
     has_manager_profile = serializers.BooleanField(source="is_manager", read_only=True)
     has_admin_profile = serializers.BooleanField(source="is_admin_role", read_only=True)
+    has_usable_password = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -227,6 +228,7 @@ class UserMeSerializer(serializers.ModelSerializer):
             "seller_status",
             "has_manager_profile",
             "has_admin_profile",
+            "has_usable_password",
             "date_joined",
         ]
         read_only_fields = [
@@ -237,12 +239,16 @@ class UserMeSerializer(serializers.ModelSerializer):
             "seller_status",
             "has_manager_profile",
             "has_admin_profile",
+            "has_usable_password",
             "date_joined",
         ]
 
     def get_seller_status(self, obj) -> str | None:
         seller = getattr(obj, "seller_profile", None)
         return seller.seller_status if seller else None
+
+    def get_has_usable_password(self, obj) -> bool:
+        return bool(obj.has_usable_password())
 
     @transaction.atomic
     def update(self, instance, validated_data):
@@ -266,6 +272,31 @@ class UserMeSerializer(serializers.ModelSerializer):
                 defaults=customer_data,
             )
         return instance
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    id_token = serializers.CharField(trim_whitespace=True)
+    role = serializers.ChoiceField(choices=["customer", "seller"], required=False, default="customer")
+    shop_name = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+
+class SetPasswordSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if user.has_usable_password():
+            raise serializers.ValidationError(
+                {"detail": "Password is already set. Use Change Password instead."}
+            )
+        if attrs["password"] != attrs["password_confirm"]:
+            raise serializers.ValidationError({"password_confirm": "Passwords do not match."})
+        try:
+            password_validation.validate_password(attrs["password"], user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from exc
+        return attrs
 
 
 class ChangePasswordSerializer(serializers.Serializer):

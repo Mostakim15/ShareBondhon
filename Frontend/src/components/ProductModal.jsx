@@ -12,7 +12,9 @@ export default function ProductModal({
   onAddToCart,
   onAddToWishlist,
 }) {
-  const { t, fmtDigits, fmtMoney, fmtStatusChip } = useLang();
+  const { lang, t, fmtDigits, fmtMoney, fmtStatusChip } = useLang();
+  const isBn = lang === "bn";
+  const tr = (bn, en) => (isBn ? bn : en);
   const [reviews, setReviews] = useState([]);
   const [activeImgIdx, setActiveImgIdx] = useState(0);
 
@@ -54,7 +56,7 @@ export default function ProductModal({
               {t.sellerLabel} {product.sellerName}
             </p>
           </div>
-          <button type="button" className="close-btn" onClick={onClose} aria-label="বন্ধ করুন">
+          <button type="button" className="close-btn" onClick={onClose} aria-label={tr("বন্ধ করুন", "Close")}>
             <X size={18} />
           </button>
         </div>
@@ -99,19 +101,19 @@ export default function ProductModal({
           {product.medicineDetails && (
             <>
               <div className="detail-box">
-                <div className="detail-label">জেনেরিক নাম</div>
+                <div className="detail-label">{tr("জেনেরিক নাম", "Generic Name")}</div>
                 <div className="detail-value">{product.medicineDetails.genericName}</div>
               </div>
               <div className="detail-box">
-                <div className="detail-label">প্রস্তুতকারক</div>
+                <div className="detail-label">{tr("প্রস্তুতকারক", "Manufacturer")}</div>
                 <div className="detail-value">{product.medicineDetails.manufacturer}</div>
               </div>
               <div className="detail-box">
-                <div className="detail-label">ব্যাচ নম্বর</div>
+                <div className="detail-label">{tr("ব্যাচ নম্বর", "Batch Number")}</div>
                 <div className="detail-value numeric">{product.medicineDetails.batchNumber}</div>
               </div>
               <div className="detail-box">
-                <div className="detail-label">মেয়াদোত্তীর্ণের তারিখ</div>
+                <div className="detail-label">{tr("মেয়াদোত্তীর্ণের তারিখ", "Expiry Date")}</div>
                 <div className="detail-value numeric">{product.medicineDetails.expiryDate}</div>
               </div>
             </>
@@ -120,11 +122,11 @@ export default function ProductModal({
           {product.bookDetails && (
             <>
               <div className="detail-box">
-                <div className="detail-label">লেখক</div>
+                <div className="detail-label">{tr("লেখক", "Author")}</div>
                 <div className="detail-value">{product.bookDetails.author}</div>
               </div>
               <div className="detail-box">
-                <div className="detail-label">প্রকাশনী</div>
+                <div className="detail-label">{tr("প্রকাশনী", "Publisher")}</div>
                 <div className="detail-value">{product.bookDetails.publisher || "—"}</div>
               </div>
               <div className="detail-box">
@@ -132,7 +134,7 @@ export default function ProductModal({
                 <div className="detail-value numeric">{product.bookDetails.isbn || "—"}</div>
               </div>
               <div className="detail-box">
-                <div className="detail-label">পৃষ্ঠা</div>
+                <div className="detail-label">{tr("পৃষ্ঠা", "Pages")}</div>
                 <div className="detail-value numeric">
                   {product.bookDetails.pages ? fmtDigits(product.bookDetails.pages) : "—"}
                 </div>
@@ -143,19 +145,19 @@ export default function ProductModal({
           {product.clothingDetails && (
             <>
               <div className="detail-box">
-                <div className="detail-label">সাইজ</div>
+                <div className="detail-label">{tr("সাইজ", "Size")}</div>
                 <div className="detail-value">{product.clothingDetails.size || "—"}</div>
               </div>
               <div className="detail-box">
-                <div className="detail-label">রঙ</div>
+                <div className="detail-label">{tr("রঙ", "Color")}</div>
                 <div className="detail-value">{product.clothingDetails.color || "—"}</div>
               </div>
               <div className="detail-box">
-                <div className="detail-label">উপাদান</div>
+                <div className="detail-label">{tr("উপাদান", "Material")}</div>
                 <div className="detail-value">{product.clothingDetails.material || "—"}</div>
               </div>
               <div className="detail-box">
-                <div className="detail-label">ধরণ</div>
+                <div className="detail-label">{tr("ধরণ", "Type / Gender")}</div>
                 <div className="detail-value">{product.clothingDetails.gender || "—"}</div>
               </div>
             </>

@@ -1,16 +1,41 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   Boxes,
+  Camera,
+  Eye,
   FileText,
   Package,
+  Pencil,
   Percent,
+  Plus,
+  ShieldCheck,
   ShoppingBag,
   Store,
+  Trash2,
   Wallet,
+  X,
 } from "lucide-react";
-import ProductImageSlots from "../components/ProductImageSlots";
-import { unwrapList } from "../services/apiClient";
 import {
+  SearchInput,
+  SeeMoreBar,
+  matchSearch,
+  useListLimits,
+} from "../components/ListControls";
+import {
+  EMPTY_PAYOUT_DETAILS,
+  PayoutDetailsGrid,
+  PayoutMethodFields,
+  buildPayoutFormData,
+  validatePayoutInput,
+} from "../components/PayoutFields";
+import ProductImageSlots from "../components/ProductImageSlots";
+import { useLang } from "../context/LanguageContext";
+import { unwrapList } from "../services/apiClient";
+import { fmtDateTime } from "../utils/format";
+import {
+  addressesApi,
   categoriesApi,
   commissionsApi,
   inventoryApi,
@@ -19,10 +44,85 @@ import {
   sellersApi,
   walletsApi,
 } from "../services/endpoints";
-import { formatBDT } from "../utils/format";
+
+function CompletionRing({ percentage = 0, label }) {
+  const pct = Math.max(0, Math.min(100, Number(percentage) || 0));
+  const size = 48;
+  const stroke = 4.5;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (pct / 100) * circ;
+  const color = pct >= 100 ? "#10b981" : "#ea580c";
+
+  return (
+    <div
+      title={label}
+      style={{
+        position: "relative",
+        width: size,
+        height: size,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="#fff"
+          stroke="#e2e8f0"
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          style={{ transition: "stroke-dashoffset 320ms ease" }}
+        />
+      </svg>
+      <span
+        className="numeric"
+        style={{
+          position: "absolute",
+          fontSize: "0.72rem",
+          fontWeight: 800,
+          color: pct >= 100 ? "#065f46" : "#9a3412",
+          lineHeight: 1,
+        }}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
 
 export default function SellerDashboard({ onNotify, onNavigate }) {
-  const [tab, setTab] = useState("overview");
+  const { lang, fmtDigits, fmtMoney } = useLang();
+  const isBn = lang === "bn";
+  const tr = (bn, en) => (isBn ? bn : en);
+
+  const [tab, setTab] = useState("products");
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [showAddProduct, setShowAddProduct] = useState(false);
+  const [walletFilter, setWalletFilter] = useState("ALL"); // ALL | WITHDRAW | ADD
+  const [warningSearch, setWarningSearch] = useState("");
+  const [docSearch, setDocSearch] = useState("");
+  const [productSearch, setProductSearch] = useState("");
+  const [inventorySearch, setInventorySearch] = useState("");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [earningSearch, setEarningSearch] = useState("");
+  const [walletSearch, setWalletSearch] = useState("");
+  const { getLimit, showMore, resetLimit } = useListLimits();
+
   const [seller, setSeller] = useState(null);
   const [products, setProducts] = useState([]);
   const [inventory, setInventory] = useState([]);
@@ -33,16 +133,37 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
   const [payouts, setPayouts] = useState([]);
   const [docs, setDocs] = useState([]);
   const [warnings, setWarnings] = useState([]);
+  const [addresses, setAddresses] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [showPickupForm, setShowPickupForm] = useState(false);
+  const [savingPickup, setSavingPickup] = useState(false);
+  const [pickupForm, setPickupForm] = useState({
+    full_name: "",
+    phone: "",
+    division: "Dhaka",
+    district: "Dhaka",
+    area: "",
+    street_address: "",
+    address_type: "PICKUP",
+    is_default: false,
+  });
 
-  // Forms
-  const [shopForm, setShopForm] = useState({ shop_name: "", shop_description: "" });
+  // Shop form
+  const [shopForm, setShopForm] = useState({
+    shop_name: "",
+    shop_description: "",
+    business_type: "INDIVIDUAL",
+    business_address: "",
+  });
   const [docForm, setDocForm] = useState({
     document_type: "TRADE_LICENSE",
     private_file_key: "",
     document_number_masked: "",
   });
-  const [prodType, setProdType] = useState("BOOK"); // BOOK | MEDICINE | CLOTHING
+
+  // Product form
+  const [prodType, setProdType] = useState("BOOK");
   const [prodForm, setProdForm] = useState({
     subcategory: "",
     title: "",
@@ -61,11 +182,40 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
     color: "",
     material: "",
   });
-  const [payoutForm, setPayoutForm] = useState({
-    amount: "",
-    payment_method: "BKASH",
-    account_reference: "",
-  });
+
+  // Payout create form & saved methods (max 2)
+  const [savedMethods, setSavedMethods] = useState([]);
+  const [saveForFuture, setSaveForFuture] = useState(false);
+  const [saveMethodLabel, setSaveMethodLabel] = useState("");
+  const [payoutAmount, setPayoutAmount] = useState("");
+  const [payoutMethod, setPayoutMethod] = useState("BKASH");
+  const [payoutDetails, setPayoutDetails] = useState({ ...EMPTY_PAYOUT_DETAILS });
+  const [payoutDocFile, setPayoutDocFile] = useState(null);
+  const [submittingPayout, setSubmittingPayout] = useState(false);
+
+  // Payout email OTP modal state
+  const [otpModalOpen, setOtpModalOpen] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpMaskedEmail, setOtpMaskedEmail] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const t = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
+
+  // Payout view / edit modals
+  const [viewingPayout, setViewingPayout] = useState(null);
+  const [editingPayout, setEditingPayout] = useState(null);
+  const [editPayoutAmount, setEditPayoutAmount] = useState("");
+  const [editPayoutMethod, setEditPayoutMethod] = useState("BKASH");
+  const [editPayoutDetails, setEditPayoutDetails] = useState({ ...EMPTY_PAYOUT_DETAILS });
+  const [editPayoutDocFile, setEditPayoutDocFile] = useState(null);
+  const [savingEditPayout, setSavingEditPayout] = useState(false);
+
   const [adjustDelta, setAdjustDelta] = useState({});
   const [slotFiles, setSlotFiles] = useState({});
   const [uploadingForId, setUploadingForId] = useState(null);
@@ -73,21 +223,32 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
 
   const loadData = useCallback(async () => {
     try {
-      const [me, myProds, inv, sOrders, earn, w, wTx, pHist, dList, warnList, subList] = await Promise.all([
-        sellersApi.me().catch(() => null),
-        productsApi.myProducts().catch(() => []),
-        inventoryApi.list().catch(() => []),
-        ordersApi.sellerOrders().catch(() => []),
-        commissionsApi.myEarnings().catch(() => []),
-        walletsApi.myWallet().catch(() => null),
-        walletsApi.transactions().catch(() => []),
-        walletsApi.payoutHistory().catch(() => []),
-        sellersApi.documents().catch(() => []),
-        sellersApi.myWarnings().catch(() => []),
-        categoriesApi.listSubs().catch(() => []),
-      ]);
+      const [me, myProds, inv, sOrders, earn, w, wTx, pHist, savedPm, dList, warnList, subList, addrList] =
+        await Promise.all([
+          sellersApi.me().catch(() => null),
+          productsApi.myProducts().catch(() => []),
+          inventoryApi.list().catch(() => []),
+          ordersApi.sellerOrders().catch(() => []),
+          commissionsApi.myEarnings().catch(() => []),
+          walletsApi.myWallet().catch(() => null),
+          walletsApi.transactions().catch(() => []),
+          walletsApi.payoutHistory().catch(() => []),
+          walletsApi.paymentMethods().catch(() => ({ results: [] })),
+          sellersApi.documents().catch(() => []),
+          sellersApi.myWarnings().catch(() => []),
+          categoriesApi.listSubs().catch(() => []),
+          addressesApi.list().catch(() => []),
+        ]);
+      setSavedMethods(unwrapList(savedPm));
       setSeller(me);
-      if (me) setShopForm({ shop_name: me.shop_name, shop_description: me.shop_description || "" });
+      if (me) {
+        setShopForm({
+          shop_name: me.shop_name,
+          shop_description: me.shop_description || "",
+          business_type: me.business_type || "INDIVIDUAL",
+          business_address: me.business_address || "",
+        });
+      }
       setProducts(unwrapList(myProds));
       setInventory(unwrapList(inv));
       setOrders(unwrapList(sOrders));
@@ -97,6 +258,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
       setPayouts(unwrapList(pHist));
       setDocs(unwrapList(dList));
       setWarnings(unwrapList(warnList));
+      setAddresses(unwrapList(addrList));
       const subs = unwrapList(subList);
       setSubcategories(subs);
       if (subs.length) {
@@ -111,8 +273,70 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
     loadData();
   }, [loadData]);
 
+  const handleCopy = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(String(text));
+      onNotify(tr(`${label} কপি হয়েছে!`, `${label} copied!`), "success");
+    } catch {
+      onNotify(tr("কপি করা যায়নি।", "Could not copy."), "info");
+    }
+  };
+
+  const handleSaveInlinePickup = async () => {
+    if (
+      !pickupForm.full_name.trim() ||
+      !pickupForm.phone.trim() ||
+      !pickupForm.district.trim() ||
+      !pickupForm.street_address.trim()
+    ) {
+      onNotify(
+        tr("নাম, ফোন, জেলা ও বিস্তারিত ঠিকানা পূরণ করুন।", "Please fill in name, phone, district, and street address."),
+        "info"
+      );
+      return;
+    }
+    setSavingPickup(true);
+    try {
+      const created = await addressesApi.create({ ...pickupForm, address_type: "PICKUP" });
+      await sellersApi.updateMe({ business_address: created.id });
+      setShowPickupForm(false);
+      setPickupForm({
+        full_name: "",
+        phone: "",
+        division: "Dhaka",
+        district: "Dhaka",
+        area: "",
+        street_address: "",
+        address_type: "PICKUP",
+        is_default: false,
+      });
+      await loadData();
+      onNotify(
+        tr("পিকআপ ঠিকানা সংরক্ষিত হয়েছে! এখন আপনি পণ্য যোগ করতে পারবেন।", "Pickup address saved! You can now add products."),
+        "success"
+      );
+    } catch (err) {
+      onNotify(err.message, "info");
+    } finally {
+      setSavingPickup(false);
+    }
+  };
+
   const handleCreateProduct = async (e) => {
     e.preventDefault();
+    if (!seller?.business_address) {
+      onNotify(
+        tr(
+          "পণ্য যোগ করতে প্রথমে 'শপ প্রোফাইল ও KYC' ট্যাবে পিকআপ ঠিকানা যোগ করুন।",
+          "Please add your shop pickup address in Shop Profile & KYC before adding products."
+        ),
+        "info"
+      );
+      setTab("overview");
+      setEditingProfile(true);
+      setShowPickupForm(true);
+      return;
+    }
     const payload = {
       subcategory: prodForm.subcategory,
       title: prodForm.title,
@@ -153,17 +377,27 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
           await productsApi.uploadImage(created.id, fd);
           uploadedCount += 1;
         } catch (imgErr) {
-          onNotify(`${angle} ছবি আপলোড ব্যর্থ: ${imgErr.message}`, "info");
+          onNotify(
+            tr(`${angle} ছবি আপলোড ব্যর্থ: ${imgErr.message}`, `${angle} image upload failed: ${imgErr.message}`),
+            "info"
+          );
         }
       }
       Object.values(slotFiles).forEach((s) => URL.revokeObjectURL(s.previewUrl));
       setSlotFiles({});
       setProdForm((prev) => ({ ...prev, title: "", description: "", price: "", brand: "" }));
+      setShowAddProduct(false);
       await loadData();
       onNotify(
         uploadedCount > 0
-          ? `পণ্য ও ${uploadedCount}টি ছবি তৈরি হয়েছে! এখন 'রিভিউতে পাঠান' ক্লিক করুন।`
-          : "পণ্য ড্রাফট হিসেবে তৈরি হয়েছে! চাইলে নিচ থেকে ছবি যোগ করে 'রিভিউতে পাঠান' ক্লিক করুন।",
+          ? tr(
+              `পণ্য ও ${fmtDigits(uploadedCount)}টি ছবি তৈরি হয়েছে! এখন 'রিভিউতে পাঠান' ক্লিক করুন।`,
+              `Product and ${uploadedCount} photo(s) created! Now click 'Submit for Review'.`
+            )
+          : tr(
+              "পণ্য ড্রাফট হিসেবে তৈরি হয়েছে! চাইলে তালিকা থেকে ছবি যোগ করে 'রিভিউতে পাঠান' ক্লিক করুন।",
+              "Product saved as draft! Add photos from the list and click 'Submit for Review'."
+            ),
         "success"
       );
     } catch (err) {
@@ -174,7 +408,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
   const handleUploadExistingImages = async (product) => {
     const entries = Object.entries(existingSlotFiles);
     if (!entries.length) {
-      onNotify("প্রথমে অন্তত ১টি ছবি নির্বাচন করুন।", "info");
+      onNotify(tr("প্রথমে অন্তত ১টি ছবি নির্বাচন করুন।", "Select at least 1 photo first."), "info");
       return;
     }
     let ok = 0;
@@ -194,543 +428,1775 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
     setExistingSlotFiles({});
     setUploadingForId(null);
     await loadData();
-    onNotify(`${ok}টি ছবি সফলভাবে আপলোড হয়েছে!`, "success");
+    onNotify(
+      tr(`${fmtDigits(ok)}টি ছবি সফলভাবে আপলোড হয়েছে!`, `${ok} photo(s) uploaded successfully!`),
+      "success"
+    );
   };
+
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      onNotify(tr("শুধুমাত্র JPG, PNG বা WEBP ছবি দেওয়া যাবে।", "Only JPG, PNG, or WEBP images are allowed."), "info");
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      onNotify(tr("ছবির সাইজ সর্বোচ্চ ৪ MB হতে হবে।", "Image must be 4 MB or smaller."), "info");
+      return;
+    }
+    const fd = new FormData();
+    fd.append("profile_image", file);
+    setAvatarUploading(true);
+    try {
+      const updated = await sellersApi.uploadAvatar(fd);
+      setSeller(updated);
+      onNotify(tr("শপের প্রোফাইল ছবি আপলোড হয়েছে!", "Shop profile photo uploaded!"), "success");
+    } catch (err) {
+      onNotify(err.message, "info");
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const getDraftAccountRef = () =>
+    payoutMethod === "BANK"
+      ? [payoutDetails.bank_name, payoutDetails.account_number].filter(Boolean).join(" · ")
+      : (payoutDetails.mobile_number || "").trim();
+
+  const requestWithdrawOtp = async () => {
+    setOtpSending(true);
+    try {
+      const res = await walletsApi.sendPayoutOtp({
+        amount: payoutAmount,
+        payment_method: payoutMethod,
+        account_reference: getDraftAccountRef(),
+      });
+      setOtpMaskedEmail(res.masked_email || seller?.email || "");
+      setOtpCooldown(60);
+      setOtpCode("");
+      setOtpModalOpen(true);
+      onNotify(
+        tr(
+          `আপনার ইমেইলে (${res.masked_email || seller?.email || ""}) ৬ ডিজিটের OTP পাঠানো হয়েছে!`,
+          `A 6-digit OTP has been sent to ${res.masked_email || seller?.email || "your email"}!`
+        ),
+        "success"
+      );
+    } catch (err) {
+      onNotify(err.message, "info");
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleCreatePayout = async (e) => {
+    e.preventDefault();
+    const errMsg = validatePayoutInput(
+      { amount: payoutAmount, payment_method: payoutMethod, details: payoutDetails },
+      tr
+    );
+    if (errMsg) {
+      onNotify(errMsg, "info");
+      return;
+    }
+    if (Number(payoutAmount) > Number(wallet?.available_balance || 0)) {
+      onNotify(
+        tr("আপনার উত্তোলনযোগ্য ব্যালেন্স পর্যাপ্ত নয়।", "Insufficient available wallet balance."),
+        "info"
+      );
+      return;
+    }
+    setSubmittingPayout(true);
+    try {
+      await requestWithdrawOtp();
+    } finally {
+      setSubmittingPayout(false);
+    }
+  };
+
+  const handleConfirmPayoutWithOtp = async (e) => {
+    e.preventDefault();
+    const cleanOtp = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      onNotify(tr("ইমেইল থেকে পাওয়া সঠিক ৬ ডিজিটের OTP লিখুন।", "Please enter the valid 6-digit OTP from your email."), "info");
+      return;
+    }
+    setOtpVerifying(true);
+    try {
+      const fd = buildPayoutFormData({
+        amount: payoutAmount,
+        payment_method: payoutMethod,
+        details: payoutDetails,
+        docFile: payoutDocFile,
+      });
+      fd.append("otp_code", cleanOtp);
+      if (saveForFuture && savedMethods.length < 2) {
+        fd.append("save_payment_method", "true");
+        if (saveMethodLabel.trim()) fd.append("payment_method_label", saveMethodLabel.trim());
+      }
+      const created = await walletsApi.payoutRequest(fd);
+      setOtpModalOpen(false);
+      setOtpCode("");
+      setPayoutAmount("");
+      setPayoutDetails({ ...EMPTY_PAYOUT_DETAILS });
+      setPayoutDocFile(null);
+      setSaveForFuture(false);
+      setSaveMethodLabel("");
+      await loadData();
+      onNotify(
+        created?.save_warning
+          ? tr(
+              `পেআউট অনুরোধ সফল! নোট: ${created.save_warning}`,
+              `Payout submitted! Note: ${created.save_warning}`
+            )
+          : tr(
+              "OTP যাচাই সফল ও পেআউট অনুরোধ জমা হয়েছে! ম্যানেজার অনুমোদনের আগে পর্যন্ত আপনি তথ্য আপডেট করতে পারবেন।",
+              "OTP verified & payout request submitted! You can update it until the manager approves."
+            ),
+        "success"
+      );
+    } catch (err) {
+      onNotify(err.message, "info");
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
+  const handleApplySavedMethod = (pm) => {
+    const m = (pm.payment_method || "BKASH").toUpperCase();
+    setPayoutMethod(m);
+    setPayoutDetails({
+      ...EMPTY_PAYOUT_DETAILS,
+      ...(pm.payment_details || {}),
+      mobile_number: pm.payment_details?.mobile_number || (m !== "BANK" ? pm.account_reference || "" : ""),
+    });
+    setSaveForFuture(false);
+    onNotify(
+      tr(
+        `"${pm.label || pm.payment_method}" তথ্য ফর্মে যুক্ত হয়েছে!`,
+        `Loaded "${pm.label || pm.payment_method}" into the form!`
+      ),
+      "success"
+    );
+  };
+
+  const handleDeleteSavedMethod = async (id) => {
+    try {
+      await walletsApi.deletePaymentMethod(id);
+      await loadData();
+      onNotify(tr("সংরক্ষিত পেমেন্ট তথ্য মুছে ফেলা হয়েছে।", "Saved payment method removed."), "info");
+    } catch (err) {
+      onNotify(err.message, "info");
+    }
+  };
+
+  const openEditPayoutModal = (po) => {
+    setEditingPayout(po);
+    setEditPayoutAmount(String(Number(po.amount)));
+    setEditPayoutMethod((po.payment_method || "BKASH").toUpperCase());
+    setEditPayoutDetails({
+      ...EMPTY_PAYOUT_DETAILS,
+      ...(po.payment_details || {}),
+      mobile_number: po.payment_details?.mobile_number || (po.payment_method !== "BANK" ? po.account_reference || "" : ""),
+    });
+    setEditPayoutDocFile(null);
+  };
+
+  const handleSaveEditPayout = async (e) => {
+    e.preventDefault();
+    if (!editingPayout) return;
+    const errMsg = validatePayoutInput(
+      { amount: editPayoutAmount, payment_method: editPayoutMethod, details: editPayoutDetails },
+      tr
+    );
+    if (errMsg) {
+      onNotify(errMsg, "info");
+      return;
+    }
+    setSavingEditPayout(true);
+    try {
+      const fd = buildPayoutFormData({
+        amount: editPayoutAmount,
+        payment_method: editPayoutMethod,
+        details: editPayoutDetails,
+        docFile: editPayoutDocFile,
+      });
+      await walletsApi.updatePayout(editingPayout.id, fd);
+      setEditingPayout(null);
+      setEditPayoutDocFile(null);
+      await loadData();
+      onNotify(tr("পেআউট অনুরোধের তথ্য আপডেট হয়েছে!", "Payout request updated successfully!"), "success");
+    } catch (err) {
+      onNotify(err.message, "info");
+    } finally {
+      setSavingEditPayout(false);
+    }
+  };
+
+  const selectedPickupAddress = addresses.find((a) => String(a.id) === String(seller?.business_address));
+  const completionPct = seller?.profile_completion?.percentage ?? 0;
+
+  // Filtered wallet transactions & payout history
+  const withdrawTxs = walletTxs.filter(
+    (tx) => tx.transaction_type === "PAYOUT_REQUEST"
+  );
+  const addMoneyTxs = walletTxs.filter((tx) =>
+    ["EARNING_RELEASED", "PENDING_EARNING", "PAYOUT_REJECTED_REFUND"].includes(tx.transaction_type)
+  );
+  const visibleTxs =
+    walletFilter === "WITHDRAW"
+      ? withdrawTxs
+      : walletFilter === "ADD"
+        ? addMoneyTxs
+        : walletTxs;
 
   return (
     <section className="panel-page">
       <div className="container">
+        {/* শীর্ষ হেডার + গোলাকার প্রোফাইল সম্পূর্ণতা সূচক */}
         <div className="panel-header">
-          <div>
-            <h1 className="panel-title">বিক্রেতা ড্যাশবোর্ড</h1>
-            {seller && (
-              <p style={{ color: "var(--color-text-muted)", fontSize: "0.92rem" }}>
-                <strong>{seller.shop_name}</strong> ({seller.business_type}) · স্ট্যাটাস:{" "}
-                <span className={`status-pill ${seller.seller_status.toLowerCase()}`}>
-                  {seller.seller_status}
-                </span>
-              </p>
-            )}
+          <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+            <div
+              style={{
+                position: "relative",
+                width: 60,
+                height: 60,
+                borderRadius: "50%",
+                overflow: "hidden",
+                border: "2px solid var(--color-primary)",
+                background: "var(--color-primary-tint)",
+                display: "grid",
+                placeItems: "center",
+                flexShrink: 0,
+              }}
+            >
+              {seller?.profile_image_url ? (
+                <img
+                  src={seller.profile_image_url}
+                  alt={seller.shop_name}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              ) : (
+                <Store size={24} color="var(--color-primary)" />
+              )}
+            </div>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <h1 className="panel-title" style={{ margin: 0 }}>
+                  {tr("বিক্রেতা ড্যাশবোর্ড", "Seller Dashboard")}
+                </h1>
+                {seller?.profile_completion && (
+                  <CompletionRing
+                    percentage={completionPct}
+                    label={`${fmtDigits(completionPct)}%`}
+                  />
+                )}
+              </div>
+              {seller && (
+                <p style={{ color: "var(--color-text-muted)", fontSize: "0.9rem", marginTop: 4 }}>
+                  <strong>{seller.shop_name}</strong> ({seller.business_type}) ·{" "}
+                  <span className={`status-pill ${seller.seller_status.toLowerCase()}`}>
+                    {seller.seller_status}
+                  </span>
+                </p>
+              )}
+            </div>
           </div>
           <button type="button" className="btn-outline" onClick={() => onNavigate("store")}>
-            ← মার্কেটে ফিরুন
+            {tr("← মার্কেটে ফিরুন", "← Back to Store")}
           </button>
         </div>
 
-        <div className="kpi-grid">
-          <div className="kpi-card">
-            <div className="kpi-label">মোট পণ্য</div>
-            <div className="kpi-value">{products.length}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">প্রাপ্ত অর্ডার</div>
-            <div className="kpi-value">{orders.length}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">উত্তোলনযোগ্য ব্যালেন্স</div>
-            <div className="kpi-value accent">{formatBDT(wallet?.available_balance || 0)}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">পেন্ডিং ব্যালেন্স</div>
-            <div className="kpi-value">{formatBDT(wallet?.pending_balance || 0)}</div>
-          </div>
-        </div>
-
-        <div className="panel-tabs">
+        {/* নেভিগেশন ট্যাব সবার উপরে সাজানো */}
+        <div className="panel-tabs" style={{ marginBottom: 16 }}>
           {[
-            { id: "overview", label: `শপ প্রোফাইল ও KYC${warnings.length ? ` (${warnings.length})` : ""}`, icon: Store },
-            { id: "products", label: `পণ্যসমূহ (${products.length})`, icon: Package },
-            { id: "inventory", label: "স্টক ম্যানেজমেন্ট", icon: Boxes },
-            { id: "orders", label: `সেলার অর্ডার (${orders.length})`, icon: ShoppingBag },
-            { id: "earnings", label: "কমিশন ও আয়", icon: Percent },
-            { id: "wallet", label: "ওয়ালেট ও পেআউট", icon: Wallet },
+            {
+              id: "overview",
+              label: tr("শপ প্রোফাইল ও KYC", "Shop Profile & KYC"),
+              icon: Store,
+              badge: warnings.length,
+            },
+            {
+              id: "products",
+              label: tr("পণ্যসমূহ", "Products"),
+              icon: Package,
+              badge: products.filter((p) => p.status === "DRAFT").length,
+            },
+            { id: "inventory", label: tr("স্টক ম্যানেজমেন্ট", "Inventory"), icon: Boxes, badge: 0 },
+            {
+              id: "orders",
+              label: tr("সেলার অর্ডার", "Seller Orders"),
+              icon: ShoppingBag,
+              badge: orders.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status)).length,
+            },
+            { id: "earnings", label: tr("কমিশন ও আয়", "Commissions & Earnings"), icon: Percent, badge: 0 },
+            {
+              id: "wallet",
+              label: tr("ওয়ালেট ও পেআউট", "Wallet & Payouts"),
+              icon: Wallet,
+              badge: payouts.filter((p) => p.status === "PENDING" || p.status === "APPROVED").length,
+            },
           ].map((item) => {
             const Icon = item.icon;
             return (
-              <button key={item.id} type="button" className={`panel-tab ${tab === item.id ? "active" : ""}`} onClick={() => setTab(item.id)}>
+              <button
+                key={item.id}
+                type="button"
+                className={`panel-tab ${tab === item.id ? "active" : ""}`}
+                onClick={() => {
+                  setTab(item.id);
+                  if (item.id !== "products") setShowAddProduct(false);
+                }}
+              >
                 <Icon size={15} />
                 <span>{item.label}</span>
+                {item.badge > 0 && (
+                  <span className="tab-notif-badge numeric">
+                    {fmtDigits(item.badge)}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
+        {/* সংক্ষিপ্ত KPI কার্ড */}
+        <div className="kpi-grid">
+          <div className="kpi-card">
+            <div className="kpi-label">{tr("মোট পণ্য", "Total Products")}</div>
+            <div className="kpi-value">{fmtDigits(products.length)}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">{tr("প্রাপ্ত অর্ডার", "Orders Received")}</div>
+            <div className="kpi-value">{fmtDigits(orders.length)}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">{tr("উত্তোলনযোগ্য ব্যালেন্স", "Available Balance")}</div>
+            <div className="kpi-value accent">{fmtMoney(wallet?.available_balance || 0)}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">{tr("পেন্ডিং ব্যালেন্স", "Pending Balance")}</div>
+            <div className="kpi-value">{fmtMoney(wallet?.pending_balance || 0)}</div>
+          </div>
+        </div>
+
+        {/* ===================== TAB: OVERVIEW (SHOP PROFILE & KYC) ===================== */}
         {tab === "overview" && (
           <>
-            {warnings.length > 0 && (
-              <div className="panel-card" style={{ borderColor: "#fdba74", background: "#fff7ed" }}>
-                <h3 style={{ color: "#9a3412" }}>
-                  ম্যানেজারের মন্তব্য ও সতর্কবার্তা ({warnings.length})
-                </h3>
-                <div className="list-stack">
-                  {warnings.map((w) => (
-                    <div key={w.id} className="list-row-card" style={{ background: "#fff" }}>
-                      <div>
-                        <span className={`status-pill ${w.warning_type === "WARNING" ? "suspended" : "pending"}`}>
-                          {w.warning_type}
+            {warnings.length > 0 && (() => {
+              const filteredWarnings = warnings.filter((w) =>
+                matchSearch(warningSearch, [w.warning_type, w.message])
+              );
+              const warnLimit = getLimit("warnings");
+              return (
+                <div className="panel-card" style={{ borderColor: "#fdba74", background: "#fff7ed" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+                    <h3 style={{ color: "#9a3412", margin: 0 }}>
+                      {tr(
+                        `ম্যানেজারের মন্তব্য ও সতর্কবার্তা (${fmtDigits(warnings.length)})`,
+                        `Manager Remarks & Warnings (${warnings.length})`
+                      )}
+                    </h3>
+                    <SearchInput
+                      value={warningSearch}
+                      onChange={setWarningSearch}
+                      placeholder={tr("মন্তব্য বা ধরণ খুঁজুন...", "Search remark or type...")}
+                    />
+                  </div>
+                  <div className="list-stack">
+                    {filteredWarnings.slice(0, warnLimit).map((w) => (
+                      <div key={w.id} className="list-row-card" style={{ background: "#fff" }}>
+                        <div>
+                          <span className={`status-pill ${w.warning_type === "WARNING" ? "suspended" : "pending"}`}>
+                            {w.warning_type}
+                          </span>
+                          <div style={{ marginTop: 4, fontSize: "0.9rem" }}>{w.message}</div>
+                        </div>
+                        <span className="numeric" style={{ fontSize: "0.78rem", color: "var(--color-text-subtle)" }}>
+                          {new Date(w.created_at).toLocaleString(isBn ? "bn-BD" : "en-US")}
                         </span>
-                        <div style={{ marginTop: 4, fontSize: "0.9rem" }}>{w.message}</div>
                       </div>
-                      <span className="numeric" style={{ fontSize: "0.78rem", color: "var(--color-text-subtle)" }}>
-                        {new Date(w.created_at).toLocaleString()}
-                      </span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                  <SeeMoreBar
+                    total={filteredWarnings.length}
+                    visible={warnLimit}
+                    onMore={() => showMore("warnings")}
+                    onReset={() => resetLimit("warnings")}
+                    tr={tr}
+                    fmtDigits={fmtDigits}
+                  />
                 </div>
-              </div>
-            )}
-            <div className="form-grid">
-            <form
-              className="panel-card"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                try {
-                  await sellersApi.updateMe(shopForm);
-                  loadData();
-                  onNotify("দোকানের তথ্য আপডেট হয়েছে!", "success");
-                } catch (err) {
-                  onNotify(err.message, "info");
-                }
-              }}
-            >
-              <h3>শপ তথ্য আপডেট</h3>
-              <div className="form-field">
-                <label>দোকানের নাম</label>
-                <input required value={shopForm.shop_name} onChange={(e) => setShopForm({ ...shopForm, shop_name: e.target.value })} />
-              </div>
-              <div className="form-field">
-                <label>বিবরণ</label>
-                <textarea rows={3} value={shopForm.shop_description} onChange={(e) => setShopForm({ ...shopForm, shop_description: e.target.value })} />
-              </div>
-              <button type="submit" className="btn-primary">সংরক্ষণ করুন</button>
-            </form>
+              );
+            })()}
 
-            <div className="panel-card">
-              <h3><FileText size={16} /> ভেরিফিকেশন ডকুমেন্ট</h3>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  try {
-                    await sellersApi.addDocument(docForm);
-                    setDocForm({ ...docForm, private_file_key: "", document_number_masked: "" });
-                    loadData();
-                    onNotify("ডকুমেন্ট রেফারেন্স যোগ হয়েছে!", "success");
-                  } catch (err) {
-                    onNotify(err.message, "info");
-                  }
-                }}
-                style={{ marginBottom: 14 }}
-              >
-                <div className="form-field">
-                  <label>ধরণ</label>
-                  <select value={docForm.document_type} onChange={(e) => setDocForm({ ...docForm, document_type: e.target.value })}>
-                    <option value="TRADE_LICENSE">Trade License</option>
-                    <option value="DRUG_LICENSE">Drug License</option>
-                    <option value="NID">NID</option>
-                    <option value="TIN">TIN</option>
-                  </select>
+            <div className="form-grid">
+              <div className="panel-card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
+                  <h3 style={{ margin: 0 }}>{tr("শপ প্রোফাইল তথ্য", "Shop Profile Details")}</h3>
+                  {!editingProfile ? (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ height: 36, fontSize: "0.84rem", display: "inline-flex", alignItems: "center", gap: 6 }}
+                      onClick={() => setEditingProfile(true)}
+                    >
+                      <Pencil size={14} />
+                      <span>{tr("এডিট করুন", "Edit Profile")}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{ height: 36, fontSize: "0.84rem" }}
+                      onClick={() => setEditingProfile(false)}
+                    >
+                      {tr("বাতিল", "Cancel")}
+                    </button>
+                  )}
                 </div>
-                <div className="form-field">
-                  <label>ফাইল কী (e.g. kyc/shop/license.pdf)</label>
-                  <input required value={docForm.private_file_key} onChange={(e) => setDocForm({ ...docForm, private_file_key: e.target.value })} />
-                </div>
-                <div className="form-field">
-                  <label>মাস্কড নম্বর</label>
-                  <input value={docForm.document_number_masked} onChange={(e) => setDocForm({ ...docForm, document_number_masked: e.target.value })} placeholder="TL-****-1234" />
-                </div>
-                <button type="submit" className="btn-primary">জমা দিন</button>
-              </form>
-              {docs.map((d) => (
-                <div key={d.id} className="list-row-card" style={{ marginBottom: 8 }}>
-                  <span>{d.document_type} ({d.document_number_masked || "—"})</span>
-                  <span className={`status-pill ${d.status.toLowerCase()}`}>{d.status}</span>
-                </div>
-              ))}
+
+                {!editingProfile ? (
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
+                      <div style={{ width: 68, height: 68, borderRadius: "50%", overflow: "hidden", border: "2px solid var(--color-border)", background: "var(--color-bg)", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                        {seller?.profile_image_url ? (
+                          <img src={seller.profile_image_url} alt={seller.shop_name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                        ) : (
+                          <Store size={26} color="var(--color-text-subtle)" />
+                        )}
+                      </div>
+                      <div>
+                        <strong style={{ fontSize: "1.05rem" }}>{seller?.shop_name || "—"}</strong>
+                        <div style={{ fontSize: "0.84rem", color: "var(--color-text-muted)" }}>
+                          {seller?.business_type || "INDIVIDUAL"}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="detail-grid" style={{ gridTemplateColumns: "1fr" }}>
+                      <div className="detail-box">
+                        <div className="detail-label">{tr("পিকআপ ঠিকানা", "Pickup Address")}</div>
+                        <div className="detail-value" style={{ fontSize: "0.9rem" }}>
+                          {selectedPickupAddress
+                            ? `${selectedPickupAddress.full_name} · ${selectedPickupAddress.phone} — ${selectedPickupAddress.street_address}, ${selectedPickupAddress.area ? `${selectedPickupAddress.area}, ` : ""}${selectedPickupAddress.district}`
+                            : tr("⚠ এখনো পিকআপ ঠিকানা যোগ করা হয়নি (এডিট বাটনে ক্লিক করে যোগ করুন)", "⚠ No pickup address set yet (click Edit Profile to add)")}
+                        </div>
+                      </div>
+                      <div className="detail-box">
+                        <div className="detail-label">{tr("দোকানের বিবরণ", "Shop Description")}</div>
+                        <div className="detail-value" style={{ fontSize: "0.9rem", fontWeight: 400 }}>
+                          {seller?.shop_description || tr("কোনো বিবরণ যুক্ত করা হয়নি।", "No description added yet.")}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      try {
+                        await sellersApi.updateMe({
+                          ...shopForm,
+                          business_address: shopForm.business_address || null,
+                        });
+                        setEditingProfile(false);
+                        await loadData();
+                        onNotify(tr("দোকানের তথ্য আপডেট হয়েছে!", "Shop details updated!"), "success");
+                      } catch (err) {
+                        onNotify(err.message, "info");
+                      }
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14, flexWrap: "wrap" }}>
+                      <div style={{ width: 68, height: 68, borderRadius: "50%", overflow: "hidden", border: "2px solid var(--color-border)", background: "var(--color-bg)", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                        {seller?.profile_image_url ? (
+                          <img src={seller.profile_image_url} alt={seller.shop_name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                        ) : (
+                          <Camera size={22} color="var(--color-text-subtle)" />
+                        )}
+                      </div>
+                      <div>
+                        <input
+                          id="seller-avatar-upload"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          style={{ display: "none" }}
+                          onChange={handleAvatarChange}
+                        />
+                        <label htmlFor="seller-avatar-upload" className="btn-outline" style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <Camera size={15} />
+                          <span>
+                            {avatarUploading
+                              ? tr("আপলোড হচ্ছে...", "Uploading...")
+                              : seller?.profile_image_url
+                                ? tr("ছবি পরিবর্তন করুন", "Change Photo")
+                                : tr("প্রোফাইল ছবি আপলোড", "Upload Photo")}
+                          </span>
+                        </label>
+                        <div style={{ fontSize: "0.74rem", color: "var(--color-text-subtle)", marginTop: 4 }}>
+                          {tr("JPG, PNG বা WEBP · সর্বোচ্চ ৪ MB", "JPG, PNG, or WEBP · Max 4 MB")}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="form-field">
+                      <label>{tr("দোকানের নাম", "Shop Name")}</label>
+                      <input required value={shopForm.shop_name} onChange={(e) => setShopForm({ ...shopForm, shop_name: e.target.value })} />
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("ব্যবসার ধরণ", "Business Type")}</label>
+                      <select value={shopForm.business_type} onChange={(e) => setShopForm({ ...shopForm, business_type: e.target.value })}>
+                        <option value="INDIVIDUAL">Individual</option>
+                        <option value="SHOP">Shop</option>
+                        <option value="PHARMACY">Pharmacy</option>
+                        <option value="ORGANIZATION">Organization</option>
+                      </select>
+                    </div>
+                    <div className="form-field">
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                        <label style={{ margin: 0 }}>{tr("পিকআপ ঠিকানা * (বাধ্যতামূলক)", "Pickup Address * (Required)")}</label>
+                        <button
+                          type="button"
+                          onClick={() => setShowPickupForm((prev) => !prev)}
+                          style={{ border: "none", background: "none", color: "var(--color-primary)", fontWeight: 700, fontSize: "0.78rem", cursor: "pointer" }}
+                        >
+                          {showPickupForm ? tr("বন্ধ করুন", "Cancel") : tr("+ নতুন পিকআপ ঠিকানা যোগ", "+ Add Pickup Address")}
+                        </button>
+                      </div>
+                      <select value={shopForm.business_address} onChange={(e) => setShopForm({ ...shopForm, business_address: e.target.value })}>
+                        <option value="">{tr("পিকআপ ঠিকানা নির্বাচন করুন (বাধ্যতামূলক)", "Select a pickup address (required)")}</option>
+                        {addresses.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.full_name} — {a.district} ({a.address_type})
+                          </option>
+                        ))}
+                      </select>
+                      {showPickupForm && (
+                        <div style={{ marginTop: 10, padding: 12, borderRadius: 10, border: "1px solid var(--color-primary)", background: "var(--color-primary-tint)" }}>
+                          <div className="form-grid" style={{ marginBottom: 8 }}>
+                            <div className="form-field" style={{ marginBottom: 0 }}>
+                              <label style={{ fontSize: "0.76rem" }}>{tr("দোকান / প্রেরকের নাম *", "Contact / Shop Name *")}</label>
+                              <input value={pickupForm.full_name} onChange={(e) => setPickupForm({ ...pickupForm, full_name: e.target.value })} placeholder={seller?.shop_name || ""} />
+                            </div>
+                            <div className="form-field" style={{ marginBottom: 0 }}>
+                              <label style={{ fontSize: "0.76rem" }}>{tr("পিকআপ ফোন *", "Pickup Phone *")}</label>
+                              <input value={pickupForm.phone} onChange={(e) => setPickupForm({ ...pickupForm, phone: e.target.value })} placeholder="017XXXXXXXX" />
+                            </div>
+                          </div>
+                          <div className="form-grid" style={{ marginBottom: 8 }}>
+                            <div className="form-field" style={{ marginBottom: 0 }}>
+                              <label style={{ fontSize: "0.76rem" }}>{tr("জেলা *", "District *")}</label>
+                              <input value={pickupForm.district} onChange={(e) => setPickupForm({ ...pickupForm, district: e.target.value })} />
+                            </div>
+                            <div className="form-field" style={{ marginBottom: 0 }}>
+                              <label style={{ fontSize: "0.76rem" }}>{tr("এলাকা", "Area")}</label>
+                              <input value={pickupForm.area} onChange={(e) => setPickupForm({ ...pickupForm, area: e.target.value })} placeholder={tr("যেমন: মিরপুর-১০", "e.g. Mirpur-10")} />
+                            </div>
+                          </div>
+                          <div className="form-field" style={{ marginBottom: 10 }}>
+                            <label style={{ fontSize: "0.76rem" }}>{tr("বিস্তারিত পিকআপ ঠিকানা *", "Street Pickup Address *")}</label>
+                            <input value={pickupForm.street_address} onChange={(e) => setPickupForm({ ...pickupForm, street_address: e.target.value })} placeholder={tr("দোকান/বাসা, রোড নম্বর", "Shop/House, Road number")} />
+                          </div>
+                          <button type="button" className="btn-primary" style={{ height: 36 }} disabled={savingPickup} onClick={handleSaveInlinePickup}>
+                            {savingPickup ? tr("সংরক্ষণ হচ্ছে...", "Saving...") : tr("পিকআপ ঠিকানা সেভ ও যুক্ত করুন", "Save & Set Pickup Address")}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("বিবরণ", "Description")}</label>
+                      <textarea rows={3} value={shopForm.shop_description} onChange={(e) => setShopForm({ ...shopForm, shop_description: e.target.value })} />
+                    </div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button type="submit" className="btn-primary">{tr("সংরক্ষণ করুন", "Save Changes")}</button>
+                      <button type="button" className="btn-outline" onClick={() => setEditingProfile(false)}>{tr("বাতিল", "Cancel")}</button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              <div className="panel-card">
+                <h3><FileText size={16} /> {tr("ভেরিফিকেশন ডকুমেন্ট", "Verification Documents")}</h3>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      await sellersApi.addDocument(docForm);
+                      setDocForm({ ...docForm, private_file_key: "", document_number_masked: "" });
+                      loadData();
+                      onNotify(tr("ডকুমেন্ট রেফারেন্স যোগ হয়েছে!", "Document reference added!"), "success");
+                    } catch (err) {
+                      onNotify(err.message, "info");
+                    }
+                  }}
+                  style={{ marginBottom: 14 }}
+                >
+                  <div className="form-field">
+                    <label>{tr("ধরণ", "Document Type")}</label>
+                    <select value={docForm.document_type} onChange={(e) => setDocForm({ ...docForm, document_type: e.target.value })}>
+                      <option value="TRADE_LICENSE">Trade License</option>
+                      <option value="DRUG_LICENSE">Drug License</option>
+                      <option value="NID">NID</option>
+                      <option value="TIN">TIN</option>
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label>{tr("ফাইল কী (e.g. kyc/shop/license.pdf)", "File Key (e.g. kyc/shop/license.pdf)")}</label>
+                    <input required value={docForm.private_file_key} onChange={(e) => setDocForm({ ...docForm, private_file_key: e.target.value })} />
+                  </div>
+                  <div className="form-field">
+                    <label>{tr("মাস্কড নম্বর", "Masked Number")}</label>
+                    <input value={docForm.document_number_masked} onChange={(e) => setDocForm({ ...docForm, document_number_masked: e.target.value })} placeholder="TL-****-1234" />
+                  </div>
+                  <button type="submit" className="btn-primary">{tr("জমা দিন", "Submit")}</button>
+                </form>
+                {docs.length > 0 && (() => {
+                  const filteredDocs = docs.filter((d) =>
+                    matchSearch(docSearch, [d.document_type, d.document_number_masked, d.status])
+                  );
+                  const docLimit = getLimit("docs");
+                  return (
+                    <>
+                      <div style={{ marginBottom: 8 }}>
+                        <SearchInput
+                          value={docSearch}
+                          onChange={setDocSearch}
+                          placeholder={tr("ডকুমেন্ট খুঁজুন...", "Search documents...")}
+                          style={{ maxWidth: "100%" }}
+                        />
+                      </div>
+                      {filteredDocs.slice(0, docLimit).map((d) => (
+                        <div key={d.id} className="list-row-card" style={{ marginBottom: 8 }}>
+                          <span>{d.document_type} ({d.document_number_masked || "—"})</span>
+                          <span className={`status-pill ${d.status.toLowerCase()}`}>{d.status}</span>
+                        </div>
+                      ))}
+                      <SeeMoreBar
+                        total={filteredDocs.length}
+                        visible={docLimit}
+                        onMore={() => showMore("docs")}
+                        onReset={() => resetLimit("docs")}
+                        tr={tr}
+                        fmtDigits={fmtDigits}
+                      />
+                    </>
+                  );
+                })()}
+              </div>
             </div>
-          </div>
           </>
         )}
 
+        {/* ===================== TAB: PRODUCTS (LIST FIRST, ADD BUTTON RIGHT) ===================== */}
         {tab === "products" && (
           <>
-            <form onSubmit={handleCreateProduct} className="panel-card">
-              <h3>নতুন পণ্য যোগ করুন</h3>
-              {seller?.seller_status !== "APPROVED" && (
-                <div className="form-error">
-                  পণ্য তৈরি করতে ম্যানেজার কর্তৃক সেলার অ্যাকাউন্ট APPROVED হতে হবে।
+            {!showAddProduct ? (() => {
+              const filteredProducts = products.filter((p) =>
+                matchSearch(productSearch, [p.title, p.status, p.category_name, p.brand, p.price])
+              );
+              const prodLimit = getLimit("products");
+              return (
+              <div className="panel-card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                  <h3 style={{ margin: 0 }}>
+                    {tr("আমার পণ্য তালিকা", "My Product List")} ({fmtDigits(products.length)})
+                  </h3>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <SearchInput
+                      value={productSearch}
+                      onChange={setProductSearch}
+                      placeholder={tr("পণ্যের নাম বা স্ট্যাটাস খুঁজুন...", "Search product or status...")}
+                    />
+                    <button
+                      type="button"
+                      className="btn-cta"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38 }}
+                      onClick={() => setShowAddProduct(true)}
+                    >
+                      <Plus size={16} />
+                      <span>{tr("নতুন পণ্য যোগ করুন", "Add New Product")}</span>
+                    </button>
+                  </div>
                 </div>
-              )}
-              <div className="form-grid-3">
-                <div className="form-field">
-                  <label>পণ্যের ধরণ</label>
-                  <select value={prodType} onChange={(e) => setProdType(e.target.value)}>
-                    <option value="GENERAL">সাধারণ / সেকেন্ড-হ্যান্ড</option>
-                    <option value="BOOK">বই (Book Details)</option>
-                    <option value="MEDICINE">ওষুধ (Medicine Safety)</option>
-                    <option value="CLOTHING">কাপড় (Clothing Details)</option>
-                  </select>
-                </div>
-                <div className="form-field">
-                  <label>সাব-ক্যাটাগরি *</label>
-                  <select required value={prodForm.subcategory} onChange={(e) => setProdForm({ ...prodForm, subcategory: e.target.value })}>
-                    {subcategories.map((s) => (
-                      <option key={s.id} value={s.id}>{s.category_name} / {s.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-field">
-                  <label>কন্ডিশন</label>
-                  <select value={prodForm.condition} onChange={(e) => setProdForm({ ...prodForm, condition: e.target.value })}>
-                    <option value="NEW">NEW</option>
-                    <option value="LIKE_NEW">LIKE_NEW</option>
-                    <option value="GOOD">GOOD</option>
-                    <option value="FAIR">FAIR</option>
-                    <option value="USED">USED</option>
-                  </select>
-                </div>
-              </div>
-              <div className="form-grid-3">
-                <div className="form-field">
-                  <label>পণ্যের নাম *</label>
-                  <input required value={prodForm.title} onChange={(e) => setProdForm({ ...prodForm, title: e.target.value })} />
-                </div>
-                <div className="form-field">
-                  <label>মূল্য (৳) *</label>
-                  <input type="number" min="0" step="0.01" required value={prodForm.price} onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })} />
-                </div>
-                <div className="form-field">
-                  <label>প্রাথমিক স্টক</label>
-                  <input type="number" min="0" value={prodForm.initial_stock} onChange={(e) => setProdForm({ ...prodForm, initial_stock: e.target.value })} />
-                </div>
-              </div>
-              <div className="form-field">
-                <label>বিবরণ *</label>
-                <textarea rows={2} required value={prodForm.description} onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })} />
-              </div>
 
-              {prodType === "BOOK" && (
-                <div className="form-field" style={{ maxWidth: 320 }}>
-                  <label>লেখকের নাম *</label>
-                  <input required value={prodForm.author} onChange={(e) => setProdForm({ ...prodForm, author: e.target.value })} />
+                {products.length === 0 ? (
+                  <div className="empty-state">
+                    <p>{tr("এখনো কোনো পণ্য যোগ করা হয়নি।", "No products added yet.")}</p>
+                    <button type="button" className="btn-primary" onClick={() => setShowAddProduct(true)}>
+                      <Plus size={15} /> {tr("প্রথম পণ্য যোগ করুন", "Add Your First Product")}
+                    </button>
+                  </div>
+                ) : filteredProducts.length === 0 ? (
+                  <p style={{ color: "var(--color-text-muted)" }}>
+                    {tr("সার্চের সাথে মিলিয়ে কোনো পণ্য পাওয়া যায়নি।", "No products match your search.")}
+                  </p>
+                ) : (
+                  <>
+                    <div className="table-wrap">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>{tr("পণ্য", "Product")}</th>
+                            <th>{tr("মূল্য", "Price")}</th>
+                            <th>{tr("স্টক", "Stock")}</th>
+                            <th>{tr("স্ট্যাটাস", "Status")}</th>
+                            <th>{tr("অ্যাকশন", "Action")}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredProducts.slice(0, prodLimit).map((p) => (
+                            <tr key={p.id}>
+                              <td>
+                                <strong>{p.title}</strong>
+                                <div style={{ fontSize: "0.76rem", color: "var(--color-text-subtle)" }}>
+                                  {tr("ছবি:", "Photos:")} {fmtDigits(p.images?.length || 0)}/{fmtDigits(4)}
+                                  {p.created_at && (
+                                    <> · <span className="numeric">{fmtDateTime(p.created_at, isBn)}</span></>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="numeric">{fmtMoney(p.price)}</td>
+                              <td className="numeric">{fmtDigits(p.available_quantity)}</td>
+                              <td><span className={`status-pill ${p.status.toLowerCase()}`}>{p.status}</span></td>
+                              <td>
+                                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                  <button
+                                    type="button"
+                                    className="btn-outline"
+                                    style={{ height: 32, fontSize: "0.8rem" }}
+                                    onClick={() => {
+                                      setExistingSlotFiles({});
+                                      setUploadingForId(uploadingForId === p.id ? null : p.id);
+                                    }}
+                                  >
+                                    {tr("ছবি যোগ", "Add Photos")}
+                                  </button>
+                                  {p.status === "DRAFT" && (
+                                    <button
+                                      type="button"
+                                      className="btn-primary"
+                                      style={{ height: 32, fontSize: "0.8rem" }}
+                                      onClick={async () => {
+                                        await productsApi.submit(p.id);
+                                        loadData();
+                                        onNotify(
+                                          tr("রিভিউয়ের জন্য জমা দেওয়া হয়েছে!", "Submitted for manager review!"),
+                                          "success"
+                                        );
+                                      }}
+                                    >
+                                      {tr("রিভিউতে পাঠান", "Submit for Review")}
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <SeeMoreBar
+                      total={filteredProducts.length}
+                      visible={prodLimit}
+                      onMore={() => showMore("products")}
+                      onReset={() => resetLimit("products")}
+                      tr={tr}
+                      fmtDigits={fmtDigits}
+                    />
+                  </>
+                )}
+
+                {uploadingForId && (() => {
+                  const target = products.find((item) => item.id === uploadingForId);
+                  if (!target) return null;
+                  const guessedType = target.medicine_details
+                    ? "MEDICINE"
+                    : target.book_details
+                      ? "BOOK"
+                      : target.clothing_details
+                        ? "CLOTHING"
+                        : "GENERAL";
+                  return (
+                    <div className="panel-card" style={{ marginTop: 14, background: "var(--color-bg)" }}>
+                      <h4>"{target.title}" — {tr("ছবি আপলোড / পরিবর্তন করুন", "Upload / Update Photos")}</h4>
+                      <ProductImageSlots
+                        productType={guessedType}
+                        selectedFiles={existingSlotFiles}
+                        onSelectFile={(angle, info) =>
+                          setExistingSlotFiles((prev) => ({ ...prev, [angle]: info }))
+                        }
+                        onRemoveFile={(angle) =>
+                          setExistingSlotFiles((prev) => {
+                            const next = { ...prev };
+                            delete next[angle];
+                            return next;
+                          })
+                        }
+                        onError={(msg) => onNotify(msg, "info")}
+                      />
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button type="button" className="btn-primary" onClick={() => handleUploadExistingImages(target)}>
+                          {tr("আপলোড সম্পন্ন করুন", "Upload Photos")}
+                        </button>
+                        <button type="button" className="btn-outline" onClick={() => setUploadingForId(null)}>
+                          {tr("বন্ধ করুন", "Close")}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+              );
+            })() : (
+              <form onSubmit={handleCreateProduct} className="panel-card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                  <h3 style={{ margin: 0 }}>{tr("নতুন পণ্য যোগ করুন", "Add New Product")}</h3>
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    style={{ height: 36 }}
+                    onClick={() => setShowAddProduct(false)}
+                  >
+                    {tr("← আমার পণ্য তালিকায় ফিরুন", "← Back to Product List")}
+                  </button>
                 </div>
-              )}
-              {prodType === "MEDICINE" && (
+
+                {seller?.seller_status !== "APPROVED" && (
+                  <div className="form-error">
+                    {tr(
+                      "পণ্য তৈরি করতে ম্যানেজার কর্তৃক সেলার অ্যাকাউন্ট APPROVED হতে হবে।",
+                      "Your seller account must be APPROVED by a manager before creating products."
+                    )}
+                  </div>
+                )}
+                {!seller?.business_address && (
+                  <div
+                    className="form-error"
+                    style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}
+                  >
+                    <span>
+                      {tr(
+                        "পণ্য যোগ করতে অবশ্যই আপনার শপের পিকআপ ঠিকানা যোগ করতে হবে।",
+                        "You must add your shop pickup address before you can add products."
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ height: 34, fontSize: "0.8rem" }}
+                      onClick={() => {
+                        setShowAddProduct(false);
+                        setTab("overview");
+                        setEditingProfile(true);
+                        setShowPickupForm(true);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    >
+                      {tr("পিকআপ ঠিকানা যোগ করুন →", "Add Pickup Address →")}
+                    </button>
+                  </div>
+                )}
+
                 <div className="form-grid-3">
                   <div className="form-field">
-                    <label>জেনেরিক নাম *</label>
-                    <input required value={prodForm.generic_name} onChange={(e) => setProdForm({ ...prodForm, generic_name: e.target.value })} />
+                    <label>{tr("পণ্যের ধরণ", "Product Type")}</label>
+                    <select value={prodType} onChange={(e) => setProdType(e.target.value)}>
+                      <option value="GENERAL">{tr("সাধারণ / সেকেন্ড-হ্যান্ড", "General / Second-Hand")}</option>
+                      <option value="BOOK">{tr("বই (Book Details)", "Book Details")}</option>
+                      <option value="MEDICINE">{tr("ওষুধ (Medicine Safety)", "Medicine Safety")}</option>
+                      <option value="CLOTHING">{tr("কাপড় (Clothing Details)", "Clothing Details")}</option>
+                    </select>
                   </div>
                   <div className="form-field">
-                    <label>প্রস্তুতকারক *</label>
-                    <input required value={prodForm.manufacturer} onChange={(e) => setProdForm({ ...prodForm, manufacturer: e.target.value })} />
+                    <label>{tr("সাব-ক্যাটাগরি *", "Subcategory *")}</label>
+                    <select required value={prodForm.subcategory} onChange={(e) => setProdForm({ ...prodForm, subcategory: e.target.value })}>
+                      {subcategories.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.category_name} / {s.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="form-field">
-                    <label>ব্যাচ নম্বর *</label>
-                    <input required value={prodForm.batch_number} onChange={(e) => setProdForm({ ...prodForm, batch_number: e.target.value })} />
+                    <label>{tr("কন্ডিশন", "Condition")}</label>
+                    <select value={prodForm.condition} onChange={(e) => setProdForm({ ...prodForm, condition: e.target.value })}>
+                      <option value="NEW">NEW</option>
+                      <option value="LIKE_NEW">LIKE_NEW</option>
+                      <option value="GOOD">GOOD</option>
+                      <option value="FAIR">FAIR</option>
+                      <option value="USED">USED</option>
+                    </select>
                   </div>
-                  <div className="form-field">
-                    <label>মেয়াদোত্তীর্ণের তারিখ *</label>
-                    <input type="date" required value={prodForm.expiry_date} onChange={(e) => setProdForm({ ...prodForm, expiry_date: e.target.value })} />
-                  </div>
-                  <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <input type="checkbox" checked={prodForm.prescription_required} onChange={(e) => setProdForm({ ...prodForm, prescription_required: e.target.checked })} />
-                    <span>প্রেসক্রিপশন আবশ্যক</span>
-                  </label>
                 </div>
-              )}
-              {prodType === "CLOTHING" && (
                 <div className="form-grid-3">
                   <div className="form-field">
-                    <label>সাইজ</label>
-                    <input value={prodForm.size} onChange={(e) => setProdForm({ ...prodForm, size: e.target.value })} />
+                    <label>{tr("পণ্যের নাম *", "Product Title *")}</label>
+                    <input required value={prodForm.title} onChange={(e) => setProdForm({ ...prodForm, title: e.target.value })} />
                   </div>
                   <div className="form-field">
-                    <label>রঙ</label>
-                    <input value={prodForm.color} onChange={(e) => setProdForm({ ...prodForm, color: e.target.value })} />
+                    <label>{tr("মূল্য (৳) *", "Price (৳) *")}</label>
+                    <input type="number" min="0" step="0.01" required value={prodForm.price} onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })} />
                   </div>
                   <div className="form-field">
-                    <label>উপাদান</label>
-                    <input value={prodForm.material} onChange={(e) => setProdForm({ ...prodForm, material: e.target.value })} />
+                    <label>{tr("প্রাথমিক স্টক", "Initial Stock")}</label>
+                    <input type="number" min="0" value={prodForm.initial_stock} onChange={(e) => setProdForm({ ...prodForm, initial_stock: e.target.value })} />
                   </div>
                 </div>
-              )}
-              <ProductImageSlots
-                productType={prodType}
-                selectedFiles={slotFiles}
-                onSelectFile={(angle, info) =>
-                  setSlotFiles((prev) => {
-                    if (prev[angle]?.previewUrl) URL.revokeObjectURL(prev[angle].previewUrl);
-                    return { ...prev, [angle]: info };
-                  })
-                }
-                onRemoveFile={(angle) =>
-                  setSlotFiles((prev) => {
-                    if (prev[angle]?.previewUrl) URL.revokeObjectURL(prev[angle].previewUrl);
-                    const next = { ...prev };
-                    delete next[angle];
-                    return next;
-                  })
-                }
-                onError={(msg) => onNotify(msg, "info")}
-              />
+                <div className="form-field">
+                  <label>{tr("বিবরণ *", "Description *")}</label>
+                  <textarea rows={2} required value={prodForm.description} onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })} />
+                </div>
 
-              <button type="submit" className="btn-cta">পণ্য তৈরি করুন (Draft)</button>
-            </form>
+                {prodType === "BOOK" && (
+                  <div className="form-field" style={{ maxWidth: 320 }}>
+                    <label>{tr("লেখকের নাম *", "Author Name *")}</label>
+                    <input required value={prodForm.author} onChange={(e) => setProdForm({ ...prodForm, author: e.target.value })} />
+                  </div>
+                )}
+                {prodType === "MEDICINE" && (
+                  <div className="form-grid-3">
+                    <div className="form-field">
+                      <label>{tr("জেনেরিক নাম *", "Generic Name *")}</label>
+                      <input required value={prodForm.generic_name} onChange={(e) => setProdForm({ ...prodForm, generic_name: e.target.value })} />
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("প্রস্তুতকারক *", "Manufacturer *")}</label>
+                      <input required value={prodForm.manufacturer} onChange={(e) => setProdForm({ ...prodForm, manufacturer: e.target.value })} />
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("ব্যাচ নম্বর *", "Batch Number *")}</label>
+                      <input required value={prodForm.batch_number} onChange={(e) => setProdForm({ ...prodForm, batch_number: e.target.value })} />
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("মেয়াদোত্তীর্ণের তারিখ *", "Expiry Date *")}</label>
+                      <input type="date" required value={prodForm.expiry_date} onChange={(e) => setProdForm({ ...prodForm, expiry_date: e.target.value })} />
+                    </div>
+                    <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <input type="checkbox" checked={prodForm.prescription_required} onChange={(e) => setProdForm({ ...prodForm, prescription_required: e.target.checked })} />
+                      <span>{tr("প্রেসক্রিপশন আবশ্যক", "Prescription Required")}</span>
+                    </label>
+                  </div>
+                )}
+                {prodType === "CLOTHING" && (
+                  <div className="form-grid-3">
+                    <div className="form-field">
+                      <label>{tr("সাইজ", "Size")}</label>
+                      <input value={prodForm.size} onChange={(e) => setProdForm({ ...prodForm, size: e.target.value })} />
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("রঙ", "Color")}</label>
+                      <input value={prodForm.color} onChange={(e) => setProdForm({ ...prodForm, color: e.target.value })} />
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("উপাদান", "Material")}</label>
+                      <input value={prodForm.material} onChange={(e) => setProdForm({ ...prodForm, material: e.target.value })} />
+                    </div>
+                  </div>
+                )}
 
+                <ProductImageSlots
+                  productType={prodType}
+                  selectedFiles={slotFiles}
+                  onSelectFile={(angle, info) =>
+                    setSlotFiles((prev) => {
+                      if (prev[angle]?.previewUrl) URL.revokeObjectURL(prev[angle].previewUrl);
+                      return { ...prev, [angle]: info };
+                    })
+                  }
+                  onRemoveFile={(angle) =>
+                    setSlotFiles((prev) => {
+                      if (prev[angle]?.previewUrl) URL.revokeObjectURL(prev[angle].previewUrl);
+                      const next = { ...prev };
+                      delete next[angle];
+                      return next;
+                    })
+                  }
+                  onError={(msg) => onNotify(msg, "info")}
+                />
+
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button
+                    type="submit"
+                    className="btn-cta"
+                    disabled={!seller?.business_address}
+                    style={!seller?.business_address ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+                  >
+                    {tr("পণ্য তৈরি করুন (Draft)", "Create Product (Draft)")}
+                  </button>
+                  <button type="button" className="btn-outline" onClick={() => setShowAddProduct(false)}>
+                    {tr("বাতিল", "Cancel")}
+                  </button>
+                </div>
+              </form>
+            )}
+          </>
+        )}
+
+        {/* ===================== TAB: INVENTORY ===================== */}
+        {tab === "inventory" && (() => {
+          const filteredInv = inventory.filter((inv) =>
+            matchSearch(inventorySearch, [inv.product_title, inv.available_quantity, inv.reserved_quantity])
+          );
+          const invLimit = getLimit("inventory");
+          return (
             <div className="panel-card">
-              <h3>আমার পণ্য তালিকা</h3>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                <h3 style={{ margin: 0 }}>{tr("স্টক ম্যানেজমেন্ট", "Stock Management")} ({fmtDigits(inventory.length)})</h3>
+                <SearchInput
+                  value={inventorySearch}
+                  onChange={setInventorySearch}
+                  placeholder={tr("পণ্যের নাম খুঁজুন...", "Search product name...")}
+                />
+              </div>
+              <div className="list-stack">
+                {filteredInv.slice(0, invLimit).map((inv) => (
+                  <div key={inv.id} className="list-row-card">
+                    <div>
+                      <strong>{inv.product_title}</strong>
+                      <div style={{ fontSize: "0.85rem", color: "var(--color-text-muted)" }}>
+                        {tr("উপলব্ধ:", "Available:")} <strong>{fmtDigits(inv.available_quantity)}</strong> ·{" "}
+                        {tr("রিজার্ভড:", "Reserved:")} {fmtDigits(inv.reserved_quantity)} ·{" "}
+                        {tr("বিক্রিত:", "Sold:")} {fmtDigits(inv.sold_quantity)}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <input
+                        type="number"
+                        style={{ width: 90, height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 10px" }}
+                        placeholder={tr("+5 বা -2", "+5 or -2")}
+                        value={adjustDelta[inv.product_id] || ""}
+                        onChange={(e) => setAdjustDelta({ ...adjustDelta, [inv.product_id]: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={async () => {
+                          try {
+                            await inventoryApi.adjust({
+                              product_id: inv.product_id,
+                              quantity_delta: Number(adjustDelta[inv.product_id] || 0),
+                              note: "Manual seller adjustment",
+                            });
+                            setAdjustDelta({ ...adjustDelta, [inv.product_id]: "" });
+                            loadData();
+                            onNotify(tr("স্টক আপডেট হয়েছে!", "Stock updated!"), "success");
+                          } catch (err) {
+                            onNotify(err.message, "info");
+                          }
+                        }}
+                      >
+                        {tr("আপডেট", "Update")}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <SeeMoreBar
+                total={filteredInv.length}
+                visible={invLimit}
+                onMore={() => showMore("inventory")}
+                onReset={() => resetLimit("inventory")}
+                tr={tr}
+                fmtDigits={fmtDigits}
+              />
+            </div>
+          );
+        })()}
+
+        {/* ===================== TAB: ORDERS ===================== */}
+        {tab === "orders" && (() => {
+          const filteredOrders = orders.filter((so) =>
+            matchSearch(orderSearch, [so.order_number, so.status, so.subtotal, so.seller_earning])
+          );
+          const orderLimit = getLimit("orders");
+          return (
+            <div className="panel-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                <h3 style={{ margin: 0 }}>{tr("প্রাপ্ত সাব-অর্ডার", "Received Sub-Orders")} ({fmtDigits(orders.length)})</h3>
+                <SearchInput
+                  value={orderSearch}
+                  onChange={setOrderSearch}
+                  placeholder={tr("অর্ডার # বা স্ট্যাটাস খুঁজুন...", "Search order # or status...")}
+                />
+              </div>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>পণ্য</th>
-                      <th>মূল্য</th>
-                      <th>স্টক</th>
-                      <th>স্ট্যাটাস</th>
-                      <th>অ্যাকশন</th>
+                      <th>{tr("অর্ডার #", "Order #")}</th>
+                      <th>{tr("তারিখ ও সময়", "Date & Time")}</th>
+                      <th>{tr("সাব-মোট", "Subtotal")}</th>
+                      <th>{tr("কমিশন (১০%)", "Commission (10%)")}</th>
+                      <th>{tr("আপনার আয়", "Your Earning")}</th>
+                      <th>{tr("স্ট্যাটাস", "Status")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {products.map((p) => (
-                      <tr key={p.id}>
-                        <td><strong>{p.title}</strong><div style={{ fontSize: "0.78rem", color: "var(--color-text-subtle)" }}>ছবি: {p.images?.length || 0}/4</div></td>
-                        <td className="numeric">{formatBDT(p.price)}</td>
-                        <td className="numeric">{p.available_quantity}</td>
-                        <td><span className={`status-pill ${p.status.toLowerCase()}`}>{p.status}</span></td>
-                        <td>
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                            <button
-                              type="button"
-                              className="btn-outline"
-                              style={{ height: 32, fontSize: "0.8rem" }}
-                              onClick={() => {
-                                setExistingSlotFiles({});
-                                setUploadingForId(uploadingForId === p.id ? null : p.id);
-                              }}
-                            >
-                              ছবি যোগ
-                            </button>
-                            {p.status === "DRAFT" && (
-                              <button
-                                type="button"
-                                className="btn-primary"
-                                style={{ height: 32, fontSize: "0.8rem" }}
-                                onClick={async () => {
-                                  await productsApi.submit(p.id);
-                                  loadData();
-                                  onNotify("রিভিউয়ের জন্য জমা দেওয়া হয়েছে!", "success");
-                                }}
-                              >
-                                রিভিউতে পাঠান
-                              </button>
-                            )}
-                          </div>
+                    {filteredOrders.slice(0, orderLimit).map((so) => (
+                      <tr key={so.id}>
+                        <td className="numeric"><strong>{so.order_number}</strong></td>
+                        <td className="numeric" style={{ fontSize: "0.78rem", color: "var(--color-text-muted)", whiteSpace: "nowrap" }}>
+                          {fmtDateTime(so.created_at, isBn)}
                         </td>
+                        <td className="numeric">{fmtMoney(so.subtotal)}</td>
+                        <td className="numeric">{fmtMoney(so.commission_amount)}</td>
+                        <td className="numeric"><strong>{fmtMoney(so.seller_earning)}</strong></td>
+                        <td><span className={`status-pill ${so.status.toLowerCase()}`}>{so.status}</span></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              {uploadingForId && (() => {
-                const target = products.find((item) => item.id === uploadingForId);
-                if (!target) return null;
-                const guessedType = target.medicine_details
-                  ? "MEDICINE"
-                  : target.book_details
-                    ? "BOOK"
-                    : target.clothing_details
-                      ? "CLOTHING"
-                      : "GENERAL";
-                return (
-                  <div className="panel-card" style={{ marginTop: 14, background: "var(--color-bg)" }}>
-                    <h4>"{target.title}" — ছবি আপলোড / পরিবর্তন করুন</h4>
-                    <ProductImageSlots
-                      productType={guessedType}
-                      selectedFiles={existingSlotFiles}
-                      onSelectFile={(angle, info) =>
-                        setExistingSlotFiles((prev) => ({ ...prev, [angle]: info }))
-                      }
-                      onRemoveFile={(angle) =>
-                        setExistingSlotFiles((prev) => {
-                          const next = { ...prev };
-                          delete next[angle];
-                          return next;
-                        })
-                      }
-                      onError={(msg) => onNotify(msg, "info")}
-                    />
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        onClick={() => handleUploadExistingImages(target)}
-                      >
-                        আপলোড সম্পন্ন করুন
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-outline"
-                        onClick={() => setUploadingForId(null)}
-                      >
-                        বন্ধ করুন
-                      </button>
-                    </div>
+              <SeeMoreBar
+                total={filteredOrders.length}
+                visible={orderLimit}
+                onMore={() => showMore("orders")}
+                onReset={() => resetLimit("orders")}
+                tr={tr}
+                fmtDigits={fmtDigits}
+              />
+            </div>
+          );
+        })()}
+
+        {/* ===================== TAB: EARNINGS ===================== */}
+        {tab === "earnings" && (() => {
+          const sumBy = (status, field) =>
+            earnings
+              .filter((e) => e.status === status)
+              .reduce((acc, e) => acc + Number(e[field] || 0), 0);
+          const settledEarn = sumBy("SETTLED", "seller_earning");
+          const settledComm = sumBy("SETTLED", "commission_amount");
+          const pendingEarn = sumBy("PENDING", "seller_earning");
+          const pendingComm = sumBy("PENDING", "commission_amount");
+          const reversedEarn = sumBy("REVERSED", "seller_earning");
+          const filteredEarnings = earnings.filter((e) =>
+            matchSearch(earningSearch, [e.status, e.sale_amount, e.rate_snapshot, e.commission_amount, e.seller_earning])
+          );
+          const earnLimit = getLimit("earnings");
+          return (
+            <div className="panel-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                <h3 style={{ margin: 0 }}>{tr("কমিশন ও আয় ইতিহাস", "Commission & Earnings History")} ({fmtDigits(earnings.length)})</h3>
+                <SearchInput
+                  value={earningSearch}
+                  onChange={setEarningSearch}
+                  placeholder={tr("স্ট্যাটাস, বিক্রয় বা আয় খুঁজুন...", "Search status, sale, earning...")}
+                />
+              </div>
+              <div className="detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", marginBottom: 14 }}>
+                <div className="detail-box" style={{ background: "#ecfdf5", borderColor: "#a7f3d0" }}>
+                  <div className="detail-label" style={{ color: "#065f46" }}>{tr("নিষ্পত্তি নিট আয় (ডেলিভার্ড)", "Settled Net Earning")}</div>
+                  <div className="detail-value numeric" style={{ color: "#065f46" }}>{fmtMoney(settledEarn)}</div>
+                  <div style={{ fontSize: "0.74rem", color: "#047857" }}>{tr("কমিশন:", "Commission:")} {fmtMoney(settledComm)}</div>
+                </div>
+                <div className="detail-box" style={{ background: "#fffbeb", borderColor: "#fde68a" }}>
+                  <div className="detail-label" style={{ color: "#92400e" }}>{tr("পেন্ডিং নিট আয় (চলমান)", "Pending Net Earning")}</div>
+                  <div className="detail-value numeric" style={{ color: "#92400e" }}>{fmtMoney(pendingEarn)}</div>
+                  <div style={{ fontSize: "0.74rem", color: "#b45309" }}>{tr("কমিশন:", "Commission:")} {fmtMoney(pendingComm)}</div>
+                </div>
+                <div className="detail-box" style={{ background: "#fef2f2", borderColor: "#fecaca" }}>
+                  <div className="detail-label" style={{ color: "#991b1b" }}>{tr("বাতিল / রিভার্সড আয়", "Reversed (Cancelled)")}</div>
+                  <div className="detail-value numeric" style={{ color: "#991b1b" }}>{fmtMoney(reversedEarn)}</div>
+                  <div style={{ fontSize: "0.74rem", color: "#b91c1c" }}>{tr("ব্যালেন্সে যোগ হয়নি", "Excluded from balance")}</div>
+                </div>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{tr("তারিখ ও সময়", "Date & Time")}</th>
+                      <th>{tr("বিক্রয় মূল্য", "Sale Amount")}</th>
+                      <th>{tr("রেট", "Rate")}</th>
+                      <th>{tr("কমিশন", "Commission")}</th>
+                      <th>{tr("নিট আয়", "Net Earning")}</th>
+                      <th>{tr("স্ট্যাটাস", "Status")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEarnings.slice(0, earnLimit).map((e) => (
+                      <tr key={e.id}>
+                        <td className="numeric" style={{ fontSize: "0.78rem", color: "var(--color-text-muted)", whiteSpace: "nowrap" }}>
+                          {fmtDateTime(e.created_at, isBn)}
+                        </td>
+                        <td className="numeric">{fmtMoney(e.sale_amount)}</td>
+                        <td className="numeric">{fmtDigits(e.rate_snapshot)}%</td>
+                        <td className="numeric">{fmtMoney(e.commission_amount)}</td>
+                        <td className="numeric"><strong>{fmtMoney(e.seller_earning)}</strong></td>
+                        <td><span className={`status-pill ${e.status.toLowerCase()}`}>{e.status}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <SeeMoreBar
+                total={filteredEarnings.length}
+                visible={earnLimit}
+                onMore={() => showMore("earnings")}
+                onReset={() => resetLimit("earnings")}
+                tr={tr}
+                fmtDigits={fmtDigits}
+              />
+            </div>
+          );
+        })()}
+
+        {/* ===================== TAB: WALLET & PAYOUTS ===================== */}
+        {tab === "wallet" && (
+          <div className="form-grid" style={{ alignItems: "start" }}>
+            <form className="panel-card" onSubmit={handleCreatePayout}>
+              <h3>{tr("টাকা উত্তোলনের অনুরোধ", "Request Payout")}</h3>
+              <div style={{ fontSize: "0.82rem", color: "var(--color-text-muted)", marginBottom: 10 }}>
+                {tr("উত্তোলনযোগ্য ব্যালেন্স:", "Available Balance:")}{" "}
+                <strong className="numeric" style={{ color: "var(--color-primary)" }}>
+                  {fmtMoney(wallet?.available_balance || 0)}
+                </strong>
+              </div>
+
+              <div className="form-grid" style={{ gap: 10 }}>
+                <div className="form-field" style={{ marginBottom: 8 }}>
+                  <label>{tr("পরিমাণ (৳) *", "Amount (৳) *")}</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    required
+                    value={payoutAmount}
+                    onChange={(e) => setPayoutAmount(e.target.value)}
+                    placeholder="500"
+                  />
+                </div>
+                <div className="form-field" style={{ marginBottom: 8 }}>
+                  <label>{tr("পেমেন্ট মেথড *", "Payment Method *")}</label>
+                  <select
+                    value={payoutMethod}
+                    onChange={(e) => {
+                      setPayoutMethod(e.target.value);
+                      setPayoutDocFile(null);
+                    }}
+                  >
+                    <option value="BKASH">bKash</option>
+                    <option value="NAGAD">Nagad</option>
+                    <option value="BANK">Bank Transfer</option>
+                  </select>
+                </div>
+              </div>
+
+              <PayoutMethodFields
+                method={payoutMethod}
+                details={payoutDetails}
+                onChange={setPayoutDetails}
+                tr={tr}
+              />
+
+              {/* সংরক্ষিত পেমেন্ট তথ্য (সর্বোচ্চ ২টি) */}
+              {savedMethods.length > 0 && (
+                <div style={{ marginBottom: 12, padding: 10, borderRadius: 10, background: "var(--color-bg)", border: "1px solid var(--color-border)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                    <strong style={{ fontSize: "0.8rem", color: "var(--color-text-muted)" }}>
+                      {tr(
+                        `সংরক্ষিত পেমেন্ট তথ্য (${fmtDigits(savedMethods.length)}/${fmtDigits(2)})`,
+                        `Saved Payment Methods (${savedMethods.length}/2)`
+                      )}
+                    </strong>
                   </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {savedMethods.map((pm) => (
+                      <div
+                        key={pm.id}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 8,
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          background: "#fff",
+                          border: "1px solid var(--color-border)",
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: "0.82rem", fontWeight: 700 }}>{pm.label || pm.payment_method}</div>
+                          <div className="numeric" style={{ fontSize: "0.74rem", color: "var(--color-text-muted)" }}>
+                            {pm.payment_method} · {pm.account_reference || "—"}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            style={{ height: 28, fontSize: "0.74rem", padding: "0 10px" }}
+                            onClick={() => handleApplySavedMethod(pm)}
+                          >
+                            {tr("ব্যবহার", "Use")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-danger"
+                            style={{ height: 28, padding: "0 8px" }}
+                            title={tr("মুছে ফেলুন", "Delete")}
+                            onClick={() => handleDeleteSavedMethod(pm.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* নতুন পেমেন্ট তথ্য সংরক্ষণের অপশন (সর্বোচ্চ ২টি হলে বন্ধ) */}
+              {savedMethods.length < 2 ? (
+                <div style={{ marginBottom: 12, padding: 10, borderRadius: 10, background: "#f0fdfa", border: "1px solid #99f6e4" }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.82rem", cursor: "pointer", fontWeight: 600 }}>
+                    <input
+                      type="checkbox"
+                      checked={saveForFuture}
+                      onChange={(e) => setSaveForFuture(e.target.checked)}
+                    />
+                    <span>
+                      {tr(
+                        `ভবিষ্যতের জন্য এই তথ্য সেভ রাখুন (${fmtDigits(savedMethods.length)}/${fmtDigits(2)})`,
+                        `Save this payment method for later (${savedMethods.length}/2)`
+                      )}
+                    </span>
+                  </label>
+                  {saveForFuture && (
+                    <input
+                      value={saveMethodLabel}
+                      onChange={(e) => setSaveMethodLabel(e.target.value)}
+                      placeholder={tr("নাম দিন (যেমন: আমার পার্সোনাল বিকাশ)", "Label (e.g. My Personal bKash)")}
+                      style={{
+                        width: "100%",
+                        height: 34,
+                        marginTop: 8,
+                        borderRadius: 8,
+                        border: "1px solid var(--color-border)",
+                        padding: "0 10px",
+                        fontSize: "0.82rem",
+                        background: "#fff",
+                      }}
+                    />
+                  )}
+                </div>
+              ) : (
+                <div style={{ fontSize: "0.75rem", color: "var(--color-text-subtle)", marginBottom: 10 }}>
+                  {tr(
+                    "সর্বোচ্চ ২টি পেমেন্ট তথ্য সেভ করা আছে। নতুন সেভ করতে উপরের একটি মুছে দিন।",
+                    "Maximum 2 payment methods saved. Remove one above to save another."
+                  )}
+                </div>
+              )}
+
+              <button type="submit" className="btn-cta" disabled={submittingPayout || otpSending} style={{ width: "100%", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                <ShieldCheck size={16} />
+                <span>
+                  {submittingPayout || otpSending
+                    ? tr("ইমেইলে OTP পাঠানো হচ্ছে...", "Sending OTP to Email...")
+                    : tr("OTP নিয়ে পেআউট অনুরোধ পাঠান", "Send OTP & Request Payout")}
+                </span>
+              </button>
+            </form>
+
+            <div className="panel-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+                <h3 style={{ margin: 0 }}>{tr("ওয়ালেট লেজার ও পেআউট ইতিহাস", "Wallet Ledger & Payout History")}</h3>
+                <SearchInput
+                  value={walletSearch}
+                  onChange={setWalletSearch}
+                  placeholder={tr("পেআউট #, মেথড, নম্বর বা ধরণ...", "Search payout #, method, account, type...")}
+                />
+              </div>
+
+              {/* সহজ ফিল্টার বাটন: সব / উত্তোলন / আয় (Add Money) */}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+                <button
+                  type="button"
+                  className={`panel-tab ${walletFilter === "ALL" ? "active" : ""}`}
+                  style={{ height: 34, fontSize: "0.82rem" }}
+                  onClick={() => setWalletFilter("ALL")}
+                >
+                  {tr("সব লেনদেন", "All")}
+                </button>
+                <button
+                  type="button"
+                  className={`panel-tab ${walletFilter === "WITHDRAW" ? "active" : ""}`}
+                  style={{ height: 34, fontSize: "0.82rem" }}
+                  onClick={() => setWalletFilter("WITHDRAW")}
+                >
+                  <ArrowUpRight size={14} />
+                  <span>{tr(`উত্তোলন (${fmtDigits(payouts.length)})`, `Withdraw (${payouts.length})`)}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`panel-tab ${walletFilter === "ADD" ? "active" : ""}`}
+                  style={{ height: 34, fontSize: "0.82rem" }}
+                  onClick={() => setWalletFilter("ADD")}
+                >
+                  <ArrowDownLeft size={14} />
+                  <span>{tr(`আয় / যোগ (${fmtDigits(addMoneyTxs.length)})`, `Add Money (${addMoneyTxs.length})`)}</span>
+                </button>
+              </div>
+
+              {(() => {
+                const filteredPayouts = payouts.filter((p) =>
+                  matchSearch(walletSearch, [
+                    p.payout_number,
+                    p.payment_method,
+                    p.account_reference,
+                    p.status,
+                    p.amount,
+                    p.transfer_reference,
+                  ])
+                );
+                const filteredTxs = visibleTxs.filter((tx) =>
+                  matchSearch(walletSearch, [tx.transaction_type, tx.status, tx.amount])
+                );
+                const poLimit = getLimit("wallet_payouts");
+                const txLimit = getLimit("wallet_txs");
+
+                return (
+                  <>
+                    {/* Withdraw / Payout requests list */}
+                    {(walletFilter === "ALL" || walletFilter === "WITHDRAW") && (
+                      <div style={{ marginBottom: 14 }}>
+                        {filteredPayouts.length === 0 ? (
+                          walletFilter === "WITHDRAW" && (
+                            <p style={{ color: "var(--color-text-muted)", fontSize: "0.88rem" }}>
+                              {tr("এখনো কোনো উত্তোলনের অনুরোধ নেই।", "No withdrawal requests found.")}
+                            </p>
+                          )
+                        ) : (
+                          <>
+                            <div className="list-stack">
+                              {filteredPayouts.slice(0, poLimit).map((p) => (
+                                <div key={p.id} className="list-row-card" style={{ background: "#fff", alignItems: "flex-start", gap: 10 }}>
+                                  <div style={{ flex: 1, minWidth: 160 }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                      <strong className="numeric">{p.payout_number}</strong>
+                                      <span className={`status-pill ${p.status.toLowerCase()}`}>{p.status}</span>
+                                    </div>
+                                    <div style={{ fontSize: "0.84rem", color: "var(--color-text-muted)", marginTop: 3 }}>
+                                      <strong className="numeric" style={{ color: "var(--color-text)" }}>{fmtMoney(p.amount)}</strong> · {p.payment_method}
+                                      {p.account_reference ? ` (${p.account_reference})` : ""}
+                                    </div>
+                                    <div style={{ fontSize: "0.74rem", color: "var(--color-text-subtle)", marginTop: 2 }}>
+                                      {new Date(p.created_at).toLocaleString(isBn ? "bn-BD" : "en-US")}
+                                    </div>
+                                  </div>
+                                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                    <button
+                                      type="button"
+                                      className="btn-outline"
+                                      style={{ height: 32, fontSize: "0.78rem" }}
+                                      onClick={() => setViewingPayout(p)}
+                                    >
+                                      <Eye size={13} /> {tr("বিস্তারিত", "Details")}
+                                    </button>
+                                    {p.status === "PENDING" && (
+                                      <button
+                                        type="button"
+                                        className="btn-primary"
+                                        style={{ height: 32, fontSize: "0.78rem" }}
+                                        onClick={() => openEditPayoutModal(p)}
+                                      >
+                                        <Pencil size={13} /> {tr("এডিট", "Edit")}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                            <SeeMoreBar
+                              total={filteredPayouts.length}
+                              visible={poLimit}
+                              onMore={() => showMore("wallet_payouts")}
+                              onReset={() => resetLimit("wallet_payouts")}
+                              tr={tr}
+                              fmtDigits={fmtDigits}
+                            />
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Ledger items */}
+                    {walletFilter !== "WITHDRAW" && (
+                      <div>
+                        {filteredTxs.length === 0 ? (
+                          <p style={{ color: "var(--color-text-muted)", fontSize: "0.88rem" }}>
+                            {tr("কোনো লেনদেন পাওয়া যায়নি।", "No transactions found.")}
+                          </p>
+                        ) : (
+                          <>
+                            {filteredTxs.slice(0, txLimit).map((tx) => {
+                              const num = Number(tx.amount || 0);
+                              const isCredit =
+                                tx.transaction_type === "EARNING_RELEASED" ||
+                                tx.transaction_type === "PAYOUT_REJECTED_REFUND";
+                              const isDebit =
+                                num < 0 ||
+                                tx.transaction_type === "EARNING_REVERSED" ||
+                                tx.transaction_type === "PAYOUT_REQUEST";
+                              const color = isCredit
+                                ? "#065f46"
+                                : isDebit
+                                  ? "#b91c1c"
+                                  : "var(--color-text-muted)";
+                              const sign = isCredit && num > 0 ? "+" : "";
+                              return (
+                                <div key={tx.id} className="list-row-card" style={{ marginBottom: 8, background: "#f8fafc" }}>
+                                  <div>
+                                    <div style={{ fontSize: "0.84rem", fontWeight: 600 }}>{tx.transaction_type}</div>
+                                    <div style={{ fontSize: "0.74rem", color: "var(--color-text-subtle)" }}>
+                                      {tx.status} · {new Date(tx.created_at).toLocaleString(isBn ? "bn-BD" : "en-US")}
+                                    </div>
+                                  </div>
+                                  <strong className="numeric" style={{ color }}>
+                                    {sign}
+                                    {num < 0 ? `-${fmtMoney(Math.abs(num))}` : fmtMoney(num)}
+                                  </strong>
+                                </div>
+                              );
+                            })}
+                            <SeeMoreBar
+                              total={filteredTxs.length}
+                              visible={txLimit}
+                              onMore={() => showMore("wallet_txs")}
+                              onReset={() => resetLimit("wallet_txs")}
+                              tr={tr}
+                              fmtDigits={fmtDigits}
+                            />
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
                 );
               })()}
             </div>
-          </>
+          </div>
         )}
+      </div>
 
-        {tab === "inventory" && (
-          <div className="panel-card">
-            <h3>স্টক ম্যানেজমেন্ট</h3>
-            <div className="list-stack">
-              {inventory.map((inv) => (
-                <div key={inv.id} className="list-row-card">
-                  <div>
-                    <strong>{inv.product_title}</strong>
-                    <div style={{ fontSize: "0.85rem", color: "var(--color-text-muted)" }}>
-                      Available: <strong>{inv.available_quantity}</strong> · Reserved: {inv.reserved_quantity} · Sold: {inv.sold_quantity}
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <input
-                      type="number"
-                      style={{ width: 90, height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 10px" }}
-                      placeholder="+5 বা -2"
-                      value={adjustDelta[inv.product_id] || ""}
-                      onChange={(e) => setAdjustDelta({ ...adjustDelta, [inv.product_id]: e.target.value })}
-                    />
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      onClick={async () => {
-                        try {
-                          await inventoryApi.adjust({
-                            product_id: inv.product_id,
-                            quantity_delta: Number(adjustDelta[inv.product_id] || 0),
-                            note: "Manual seller adjustment",
-                          });
-                          setAdjustDelta({ ...adjustDelta, [inv.product_id]: "" });
-                          loadData();
-                          onNotify("স্টক আপডেট হয়েছে!", "success");
-                        } catch (err) {
-                          onNotify(err.message, "info");
-                        }
-                      }}
-                    >
-                      আপডেট
-                    </button>
-                  </div>
+      {/* ===================== MODAL: VIEW PAYOUT DETAILS ===================== */}
+      {viewingPayout && (
+        <div
+          style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.5)", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}
+          onClick={() => setViewingPayout(null)}
+        >
+          <div
+            className="panel-card"
+            style={{ width: "100%", maxWidth: 560, maxHeight: "90vh", overflowY: "auto", margin: 0 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0 }}>{tr("পেআউট অনুরোধের বিবরণ", "Payout Request Details")}</h3>
+                <div style={{ fontSize: "0.82rem", color: "var(--color-text-muted)", marginTop: 2 }}>
+                  <strong className="numeric">{viewingPayout.payout_number}</strong> ·{" "}
+                  <span className={`status-pill ${viewingPayout.status.toLowerCase()}`}>{viewingPayout.status}</span>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {tab === "orders" && (
-          <div className="panel-card">
-            <h3>প্রাপ্ত সাব-অর্ডার</h3>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr><th>অর্ডার #</th><th>সাব-মোট</th><th>কমিশন (১০%)</th><th>আপনার আয়</th><th>স্ট্যাটাস</th></tr>
-                </thead>
-                <tbody>
-                  {orders.map((so) => (
-                    <tr key={so.id}>
-                      <td className="numeric">{so.order_number}</td>
-                      <td className="numeric">{formatBDT(so.subtotal)}</td>
-                      <td className="numeric">{formatBDT(so.commission_amount)}</td>
-                      <td className="numeric"><strong>{formatBDT(so.seller_earning)}</strong></td>
-                      <td><span className={`status-pill ${so.status.toLowerCase()}`}>{so.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {tab === "earnings" && (
-          <div className="panel-card">
-            <h3>কমিশন ও আয় ইতিহাস</h3>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr><th>বিক্রয় মূল্য</th><th>রেট</th><th>কমিশন</th><th>নিট আয়</th><th>স্ট্যাটাস</th></tr>
-                </thead>
-                <tbody>
-                  {earnings.map((e) => (
-                    <tr key={e.id}>
-                      <td className="numeric">{formatBDT(e.sale_amount)}</td>
-                      <td className="numeric">{e.rate_snapshot}%</td>
-                      <td className="numeric">{formatBDT(e.commission_amount)}</td>
-                      <td className="numeric"><strong>{formatBDT(e.seller_earning)}</strong></td>
-                      <td><span className={`status-pill ${e.status.toLowerCase()}`}>{e.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {tab === "wallet" && (
-          <div className="form-grid">
-            <form
-              className="panel-card"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                try {
-                  await walletsApi.payoutRequest(payoutForm);
-                  setPayoutForm({ amount: "", payment_method: "BKASH", account_reference: "" });
-                  loadData();
-                  onNotify("পেআউট অনুরোধ জমা হয়েছে!", "success");
-                } catch (err) {
-                  onNotify(err.message, "info");
-                }
-              }}
-            >
-              <h3>টাকা উত্তোলনের অনুরোধ</h3>
-              <div className="form-field">
-                <label>পরিমাণ (৳)</label>
-                <input type="number" min="1" required value={payoutForm.amount} onChange={(e) => setPayoutForm({ ...payoutForm, amount: e.target.value })} />
               </div>
-              <div className="form-field">
-                <label>পেমেন্ট মেথড</label>
-                <select value={payoutForm.payment_method} onChange={(e) => setPayoutForm({ ...payoutForm, payment_method: e.target.value })}>
+              <button type="button" className="btn-outline" style={{ height: 34, padding: "0 10px" }} onClick={() => setViewingPayout(null)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="detail-grid" style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 12 }}>
+              <div className="detail-box">
+                <div className="detail-label">{tr("উত্তোলনের পরিমাণ", "Amount")}</div>
+                <div className="detail-value numeric" style={{ color: "var(--color-primary)" }}>{fmtMoney(viewingPayout.amount)}</div>
+              </div>
+              <div className="detail-box">
+                <div className="detail-label">{tr("পেমেন্ট মেথড", "Method")}</div>
+                <div className="detail-value">{viewingPayout.payment_method}</div>
+              </div>
+            </div>
+
+            <PayoutDetailsGrid payout={viewingPayout} tr={tr} onCopy={handleCopy} />
+
+            <div style={{ fontSize: "0.76rem", color: "var(--color-text-subtle)", marginTop: 12 }}>
+              {tr("জমা দেওয়ার সময়:", "Submitted:")} {new Date(viewingPayout.created_at).toLocaleString(isBn ? "bn-BD" : "en-US")}
+              {viewingPayout.processed_at && (
+                <>
+                  {" · "}
+                  {tr("সম্পন্ন:", "Processed:")} {new Date(viewingPayout.processed_at).toLocaleString(isBn ? "bn-BD" : "en-US")}
+                </>
+              )}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+              {viewingPayout.status === "PENDING" && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    const po = viewingPayout;
+                    setViewingPayout(null);
+                    openEditPayoutModal(po);
+                  }}
+                >
+                  <Pencil size={14} /> {tr("তথ্য আপডেট করুন", "Edit Request")}
+                </button>
+              )}
+              <button type="button" className="btn-outline" onClick={() => setViewingPayout(null)}>
+                {tr("বন্ধ করুন", "Close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MODAL: EDIT PENDING PAYOUT ===================== */}
+      {editingPayout && (
+        <div
+          style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.5)", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}
+          onClick={() => setEditingPayout(null)}
+        >
+          <form
+            className="panel-card"
+            style={{ width: "100%", maxWidth: 560, maxHeight: "90vh", overflowY: "auto", margin: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveEditPayout}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0 }}>{tr("পেন্ডিং পেআউট আপডেট করুন", "Update Pending Payout")}</h3>
+                <div className="numeric" style={{ fontSize: "0.82rem", color: "var(--color-text-muted)" }}>
+                  {editingPayout.payout_number} · {tr("ম্যানেজার অনুমোদনের আগে পর্যন্ত পরিবর্তনযোগ্য", "Editable until manager approves")}
+                </div>
+              </div>
+              <button type="button" className="btn-outline" style={{ height: 34, padding: "0 10px" }} onClick={() => setEditingPayout(null)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="form-grid" style={{ gap: 10 }}>
+              <div className="form-field" style={{ marginBottom: 8 }}>
+                <label>{tr("পরিমাণ (৳) *", "Amount (৳) *")}</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  required
+                  value={editPayoutAmount}
+                  onChange={(e) => setEditPayoutAmount(e.target.value)}
+                />
+              </div>
+              <div className="form-field" style={{ marginBottom: 8 }}>
+                <label>{tr("পেমেন্ট মেথড *", "Payment Method *")}</label>
+                <select value={editPayoutMethod} onChange={(e) => setEditPayoutMethod(e.target.value)}>
                   <option value="BKASH">bKash</option>
                   <option value="NAGAD">Nagad</option>
                   <option value="BANK">Bank Transfer</option>
                 </select>
               </div>
-              <div className="form-field">
-                <label>অ্যাকাউন্ট নম্বর</label>
-                <input required value={payoutForm.account_reference} onChange={(e) => setPayoutForm({ ...payoutForm, account_reference: e.target.value })} placeholder="017XXXXXXXX" />
-              </div>
-              <button type="submit" className="btn-cta">পেআউট রিকোয়েস্ট পাঠান</button>
-            </form>
-
-            <div className="panel-card">
-              <h3>ওয়ালেট লেজার ও পেআউট ইতিহাস</h3>
-              {payouts.map((p) => (
-                <div key={p.id} className="list-row-card" style={{ marginBottom: 8 }}>
-                  <span><strong className="numeric">{p.payout_number}</strong> · {formatBDT(p.amount)} ({p.payment_method})</span>
-                  <span className={`status-pill ${p.status.toLowerCase()}`}>{p.status}</span>
-                </div>
-              ))}
-              {walletTxs.slice(0, 6).map((tx) => (
-                <div key={tx.id} className="list-row-card" style={{ marginBottom: 8, background: "#fff" }}>
-                  <span style={{ fontSize: "0.84rem" }}>{tx.transaction_type}</span>
-                  <strong className="numeric">{formatBDT(tx.amount)}</strong>
-                </div>
-              ))}
             </div>
-          </div>
-        )}
-      </div>
+
+            <PayoutMethodFields
+              method={editPayoutMethod}
+              details={editPayoutDetails}
+              onChange={setEditPayoutDetails}
+              tr={tr}
+            />
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+              <button type="button" className="btn-outline" onClick={() => setEditingPayout(null)}>
+                {tr("বাতিল", "Cancel")}
+              </button>
+              <button type="submit" className="btn-cta" disabled={savingEditPayout}>
+                {savingEditPayout ? tr("আপডেট হচ্ছে...", "Saving...") : tr("আপডেট সংরক্ষণ করুন", "Save Changes")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* ===================== MODAL: PAYOUT EMAIL OTP VERIFICATION ===================== */}
+      {otpModalOpen && (
+        <div
+          style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.55)", zIndex: 1100, display: "grid", placeItems: "center", padding: 16 }}
+          onClick={() => setOtpModalOpen(false)}
+        >
+          <form
+            className="panel-card"
+            style={{ width: "100%", maxWidth: 440, margin: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleConfirmPayoutWithOtp}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
+                <ShieldCheck size={19} color="var(--color-primary)" />
+                <span>{tr("ইমেইল OTP যাচাই", "Verify Withdrawal OTP")}</span>
+              </h3>
+              <button type="button" className="btn-outline" style={{ height: 32, padding: "0 10px" }} onClick={() => setOtpModalOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ fontSize: "0.86rem", color: "var(--color-text-muted)", marginBottom: 12, lineHeight: 1.5 }}>
+              {tr(
+                `নিরাপত্তার জন্য আপনার নিবন্ধিত ইমেইলে (${otpMaskedEmail || seller?.email || ""}) ৬ ডিজিটের একটি OTP কোড পাঠানো হয়েছে। কোডটি দিলে আপনার উত্তোলনের অনুরোধ জমা হবে।`,
+                `For security, a 6-digit OTP has been sent to your registered email (${otpMaskedEmail || seller?.email || ""}). Enter it below to submit your withdrawal.`
+              )}
+            </div>
+
+            <div className="detail-box" style={{ marginBottom: 12, background: "#f0fdfa", borderColor: "#99f6e4" }}>
+              <div className="detail-label">{tr("উত্তোলনের সারসংক্ষেপ", "Withdrawal Summary")}</div>
+              <div className="numeric" style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--color-primary-dark)" }}>
+                {fmtMoney(payoutAmount || 0)} · {payoutMethod} {getDraftAccountRef() ? `(${getDraftAccountRef()})` : ""}
+              </div>
+            </div>
+
+            <div className="form-field">
+              <label>{tr("৬ ডিজিটের OTP কোড *", "6-Digit OTP Code *")}</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                autoFocus
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="123456"
+                className="numeric"
+                style={{ fontSize: "1.25rem", letterSpacing: "0.28em", textAlign: "center", fontWeight: 700 }}
+              />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn-outline"
+                disabled={otpCooldown > 0 || otpSending}
+                style={{ height: 38, fontSize: "0.8rem" }}
+                onClick={requestWithdrawOtp}
+              >
+                {otpCooldown > 0
+                  ? tr(`পুনরায় পাঠান (${fmtDigits(otpCooldown)}s)`, `Resend (${otpCooldown}s)`)
+                  : otpSending
+                    ? tr("পাঠানো হচ্ছে...", "Sending...")
+                    : tr("OTP আবার পাঠান", "Resend OTP")}
+              </button>
+              <button
+                type="submit"
+                className="btn-cta"
+                disabled={otpVerifying}
+                style={{ height: 38, padding: "0 18px" }}
+              >
+                {otpVerifying
+                  ? tr("যাচাই হচ্ছে...", "Verifying...")
+                  : tr("যাচাই করে জমা দিন", "Verify & Submit")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
     </section>
   );
 }

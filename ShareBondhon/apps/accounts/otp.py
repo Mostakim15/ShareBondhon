@@ -43,7 +43,7 @@ def send_account_email(*, subject: str, body: str, recipient: str):
         raise EmailDeliveryError("The account email could not be delivered.") from exc
 
 
-def issue_email_otp(user: User, purpose: str) -> EmailOTP:
+def issue_email_otp(user: User, purpose: str, context_note: str = "") -> EmailOTP:
     """Invalidate previous active codes and issue a fresh hashed six-digit OTP."""
     code = f"{secrets.randbelow(10**OTP_LENGTH):0{OTP_LENGTH}d}"
     now = timezone.now()
@@ -58,14 +58,25 @@ def issue_email_otp(user: User, purpose: str) -> EmailOTP:
             expires_at=now + OTP_LIFETIME,
         )
 
-    subject = (
-        "Verify your ShareBondhon account"
-        if purpose == EmailOTP.Purpose.REGISTER
-        else "Reset your ShareBondhon password"
-    )
+    if purpose == EmailOTP.Purpose.REGISTER:
+        subject = "Verify your ShareBondhon account"
+        body = f"Your verification code is {code}. It expires in {OTP_LIFETIME_MINUTES} minutes."
+    elif purpose == EmailOTP.Purpose.PAYOUT:
+        subject = "ShareBondhon Withdrawal OTP Verification"
+        extra = f"\nRequest details: {context_note}\n" if context_note else "\n"
+        body = (
+            f"Your OTP to confirm your seller withdrawal request is: {code}\n"
+            f"{extra}"
+            f"This code expires in {OTP_LIFETIME_MINUTES} minutes. "
+            "If you did not initiate this request, please ignore this email and secure your account."
+        )
+    else:
+        subject = "Reset your ShareBondhon password"
+        body = f"Your verification code is {code}. It expires in {OTP_LIFETIME_MINUTES} minutes."
+
     send_account_email(
         subject=subject,
-        body=f"Your verification code is {code}. It expires in {OTP_LIFETIME_MINUTES} minutes.",
+        body=body,
         recipient=user.email,
     )
     return otp

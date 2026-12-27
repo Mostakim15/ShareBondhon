@@ -49,6 +49,10 @@ class SellerPayout(UUIDModel):
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     payment_method = models.CharField(max_length=30)
     account_reference = models.CharField(max_length=150, blank=True, default="")
+    payment_details = models.JSONField(default=dict, blank=True)
+    supporting_document = models.FileField(upload_to="payout_docs/", null=True, blank=True)
+    transfer_reference = models.CharField(max_length=120, blank=True, default="")
+    manager_note = models.TextField(blank=True, default="")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     processed_by = models.ForeignKey(
         "accounts.AdminProfile",
@@ -58,6 +62,7 @@ class SellerPayout(UUIDModel):
         related_name="processed_payouts",
     )
     processed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -92,3 +97,27 @@ class FinancialTransaction(UUIDModel):
     class Meta:
         db_table = "financial_transactions"
         ordering = ["-created_at"]
+
+
+class SellerPaymentMethod(UUIDModel):
+    """Saved seller payout destination (strictly capped at 2 per seller)."""
+
+    seller = models.ForeignKey(
+        "sellers.SellerProfile",
+        on_delete=models.CASCADE,
+        related_name="saved_payment_methods",
+    )
+    label = models.CharField(max_length=80, blank=True, default="")
+    payment_method = models.CharField(max_length=30)
+    account_reference = models.CharField(max_length=150, blank=True, default="")
+    payment_details = models.JSONField(default=dict, blank=True)
+    is_default = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "seller_payment_methods"
+        ordering = ["-is_default", "-created_at"]
+
+    def __str__(self):
+        return f"{self.seller.shop_name} — {self.payment_method} ({self.account_reference})"

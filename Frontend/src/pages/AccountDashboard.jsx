@@ -1,18 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  Banknote,
   Bell,
+  CreditCard,
   Heart,
   KeyRound,
   MapPin,
   Package,
+  RotateCcw,
   Star,
   Store,
   Trash2,
   User,
 } from "lucide-react";
+import AccountRefundsTab from "./AccountRefundsTab";
+import {
+  SearchInput,
+  SeeMoreBar,
+  matchSearch,
+  useListLimits,
+} from "../components/ListControls";
 import { useAuth } from "../context/AuthContext";
+import { useLang } from "../context/LanguageContext";
 import { unwrapList } from "../services/apiClient";
+import { fmtDateTime } from "../utils/format";
 import {
   accountsApi,
   addressesApi,
@@ -24,10 +36,13 @@ import {
   sellersApi,
   wishlistApi,
 } from "../services/endpoints";
-import { formatBDT } from "../utils/format";
 
 export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }) {
   const { user, isSeller, refreshProfile } = useAuth();
+  const { lang, fmtDigits, fmtMoney } = useLang();
+  const isBn = lang === "bn";
+  const tr = (bn, en) => (isBn ? bn : en);
+
   const [tab, setTab] = useState("orders");
   const [loading, setLoading] = useState(false);
 
@@ -36,6 +51,8 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
   const [orders, setOrders] = useState([]);
   const [wishlist, setWishlist] = useState({ items: [] });
   const [complaints, setComplaints] = useState([]);
+  const [refundAppeals, setRefundAppeals] = useState([]);
+  const [refundOrderId, setRefundOrderId] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [prefs, setPrefs] = useState({ in_app_enabled: true, email_enabled: true, sms_enabled: false });
 
@@ -67,25 +84,33 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
     business_address: "",
   });
   const [reviewDraft, setReviewDraft] = useState({ order_item: "", rating: 5, comment: "" });
-  const [payMethod, setPayMethod] = useState("BKASH");
+  const [payMethod, setPayMethod] = useState("SSLCOMMERZ");
   const [trackingMap, setTrackingMap] = useState({});
+  const [paymentBanner, setPaymentBanner] = useState(null);
+  const paymentHandledRef = useRef(false);
+  const [orderSearch, setOrderSearch] = useState("");
+  const [complaintSearch, setComplaintSearch] = useState("");
+  const [notifSearch, setNotifSearch] = useState("");
+  const { getLimit, showMore, resetLimit } = useListLimits();
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [addrRes, ordRes, wlRes, compRes, notifRes, prefRes] = await Promise.all([
+      const [addrRes, ordRes, wlRes, compRes, notifRes, prefRes, refRes] = await Promise.all([
         addressesApi.list().catch(() => []),
         ordersApi.list().catch(() => []),
         wishlistApi.get().catch(() => ({ items: [] })),
         complaintsApi.myComplaints().catch(() => []),
         notificationsApi.list().catch(() => []),
         notificationsApi.preferences().catch(() => null),
+        paymentsApi.myRefundRequests().catch(() => []),
       ]);
       setAddresses(unwrapList(addrRes));
       setOrders(unwrapList(ordRes));
       setWishlist(wlRes || { items: [] });
       setComplaints(unwrapList(compRes));
       setNotifications(unwrapList(notifRes));
+      setRefundAppeals(unwrapList(refRes));
       if (prefRes) setPrefs(prefRes);
     } finally {
       setLoading(false);
@@ -95,6 +120,48 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Handle redirect return from SSLCommerz (?payment=success|fail|cancel&tran_id=...&order=...) ONCE
+  useEffect(() => {
+    if (paymentHandledRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("payment");
+    if (!status) return;
+    paymentHandledRef.current = true;
+
+    const tranId = params.get("tran_id") || "";
+    const orderNo = params.get("order") || "";
+    const reason = params.get("reason") || "";
+    // Clear query params immediately so refresh / StrictMode never repeats the popup
+    window.history.replaceState({}, "", window.location.pathname);
+
+    setTab("orders");
+    setPaymentBanner({ status, tranId, orderNo, reason });
+    if (status === "success") {
+      onNotify(
+        isBn
+          ? `পেমেন্ট সফল হয়েছে! অর্ডার: ${orderNo || tranId}`
+          : `Payment successful! Order: ${orderNo || tranId}`,
+        "success"
+      );
+    } else if (status === "cancel") {
+      onNotify(
+        isBn
+          ? "পেমেন্ট বাতিল হয়েছে। আপনার অর্ডারটি নিচে সংরক্ষিত আছে—চাইলে আবার পেমেন্ট বা COD বেছে নিন।"
+          : "Payment cancelled. Your order is saved below — retry online payment or choose COD anytime.",
+        "info"
+      );
+    } else {
+      onNotify(
+        isBn
+          ? `পেমেন্ট ব্যর্থ হয়েছে${reason ? `: ${reason}` : ""}। নিচে থেকে আবার চেষ্টা করুন।`
+          : `Payment failed${reason ? `: ${reason}` : ""}. Please retry from your order below.`,
+        "info"
+      );
+    }
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (user?.customer_profile) {
@@ -110,7 +177,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
         customer_profile: { full_name: profileName, phone: profilePhone },
       });
       await refreshProfile();
-      onNotify("প্রোফাইল আপডেট হয়েছে!", "success");
+      onNotify(tr("প্রোফাইল আপডেট হয়েছে!", "Profile updated!"), "success");
     } catch (err) {
       onNotify(err.message, "info");
     }
@@ -122,7 +189,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
       await addressesApi.create(addrForm);
       setAddrForm({ ...addrForm, full_name: "", phone: "", street_address: "", area: "" });
       await loadData();
-      onNotify("নতুন ঠিকানা যোগ হয়েছে!", "success");
+      onNotify(tr("নতুন ঠিকানা যোগ হয়েছে!", "New address saved!"), "success");
     } catch (err) {
       onNotify(err.message, "info");
     }
@@ -132,7 +199,10 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
     try {
       await ordersApi.cancel(orderId, "Cancelled by customer from web app.");
       await loadData();
-      onNotify("অর্ডার বাতিল করা হয়েছে ও স্টক রিলিজ হয়েছে।", "info");
+      onNotify(
+        tr("অর্ডার বাতিল করা হয়েছে ও স্টক রিলিজ হয়েছে।", "Order cancelled and stock released."),
+        "info"
+      );
     } catch (err) {
       onNotify(err.message, "info");
     }
@@ -140,9 +210,26 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
 
   const handleInitiatePayment = async (orderId) => {
     try {
+      if (payMethod === "SSLCOMMERZ") {
+        const res = await paymentsApi.sslcommerzInit(orderId);
+        if (res?.gateway_url) {
+          onNotify(
+            tr(
+              "SSLCommerz পেমেন্ট গেটওয়েতে রিডাইরেক্ট হচ্ছে...",
+              "Redirecting to SSLCommerz payment gateway..."
+            ),
+            "info"
+          );
+          window.location.href = res.gateway_url;
+          return;
+        }
+      }
       await paymentsApi.initiate(orderId, payMethod);
       await loadData();
-      onNotify(`${payMethod} পেমেন্ট শুরু করা হয়েছে!`, "success");
+      onNotify(
+        tr(`${payMethod} পেমেন্ট শুরু করা হয়েছে!`, `${payMethod} payment initiated!`),
+        "success"
+      );
     } catch (err) {
       onNotify(err.message, "info");
     }
@@ -153,7 +240,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
       await wishlistApi.moveToCart(itemId);
       await loadData();
       if (onRefreshCart) await onRefreshCart();
-      onNotify("পণ্যটি কার্টে স্থানান্তর করা হয়েছে!", "success");
+      onNotify(tr("পণ্যটি কার্টে স্থানান্তর করা হয়েছে!", "Moved item to cart!"), "success");
     } catch (err) {
       onNotify(err.message, "info");
     }
@@ -164,7 +251,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
     try {
       await reviewsApi.create(reviewDraft.order_item, Number(reviewDraft.rating), reviewDraft.comment);
       setReviewDraft({ order_item: "", rating: 5, comment: "" });
-      onNotify("রিভিউ জমা দেওয়া হয়েছে!", "success");
+      onNotify(tr("রিভিউ জমা দেওয়া হয়েছে!", "Review submitted!"), "success");
     } catch (err) {
       onNotify(err.message, "info");
     }
@@ -178,7 +265,13 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
         business_address: applyForm.business_address || null,
       });
       await refreshProfile();
-      onNotify("বিক্রেতা আবেদন জমা হয়েছে! ম্যানেজার অনুমোদন করলে বিক্রি শুরু করতে পারবেন।", "success");
+      onNotify(
+        tr(
+          "বিক্রেতা আবেদন জমা হয়েছে! ম্যানেজার অনুমোদন করলে বিক্রি শুরু করতে পারবেন।",
+          "Seller application submitted! You can start selling after manager approval."
+        ),
+        "success"
+      );
       onNavigate("seller");
     } catch (err) {
       onNotify(err.message, "info");
@@ -190,9 +283,9 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
       <div className="container">
         <div className="panel-header">
           <div>
-            <h1 className="panel-title">আমার অ্যাকাউন্ট</h1>
+            <h1 className="panel-title">{tr("আমার অ্যাকাউন্ট", "My Account")}</h1>
             <p style={{ color: "var(--color-text-muted)", fontSize: "0.92rem" }}>
-              {user?.email} · রোল:{" "}
+              {user?.email} · {tr("রোল:", "Roles:")}{" "}
               {(user?.roles || []).map((r) => (
                 <span key={r} className="role-badge-header" style={{ marginRight: 6 }}>
                   {r}
@@ -201,19 +294,34 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
             </p>
           </div>
           <button type="button" className="btn-outline" onClick={() => onNavigate("store")}>
-            ← মার্কেটে ফিরুন
+            {tr("← মার্কেটে ফিরুন", "← Back to Store")}
           </button>
         </div>
 
         <div className="panel-tabs">
           {[
-            { id: "orders", label: `অর্ডার (${orders.length})`, icon: Package },
-            { id: "addresses", label: `ঠিকানা (${addresses.length})`, icon: MapPin },
-            { id: "wishlist", label: `উইশলিস্ট (${wishlist.items?.length || 0})`, icon: Heart },
-            { id: "complaints", label: `অভিযোগ (${complaints.length})`, icon: AlertCircle },
-            { id: "notifications", label: `নোটিফিকেশন (${notifications.filter((n) => !n.is_read).length})`, icon: Bell },
-            { id: "profile", label: "প্রোফাইল ও পাসওয়ার্ড", icon: User },
-            ...(!isSeller ? [{ id: "become_seller", label: "বিক্রেতা হোন", icon: Store }] : []),
+            { id: "orders", label: tr(`অর্ডার (${fmtDigits(orders.length)})`, `Orders (${orders.length})`), icon: Package },
+            { id: "addresses", label: tr(`ঠিকানা (${fmtDigits(addresses.length)})`, `Addresses (${addresses.length})`), icon: MapPin },
+            { id: "wishlist", label: tr(`উইশলিস্ট (${fmtDigits(wishlist.items?.length || 0)})`, `Wishlist (${wishlist.items?.length || 0})`), icon: Heart },
+            {
+              id: "refunds",
+              label: tr(
+                `রিফান্ড আবেদন${refundAppeals.filter((r) => r.status === "PENDING").length ? ` (${fmtDigits(refundAppeals.filter((r) => r.status === "PENDING").length)})` : ""}`,
+                `Refunds${refundAppeals.filter((r) => r.status === "PENDING").length ? ` (${refundAppeals.filter((r) => r.status === "PENDING").length})` : ""}`
+              ),
+              icon: RotateCcw,
+            },
+            { id: "complaints", label: tr(`অভিযোগ (${fmtDigits(complaints.length)})`, `Complaints (${complaints.length})`), icon: AlertCircle },
+            {
+              id: "notifications",
+              label: tr(
+                `নোটিফিকেশন (${fmtDigits(notifications.filter((n) => !n.is_read).length)})`,
+                `Notifications (${notifications.filter((n) => !n.is_read).length})`
+              ),
+              icon: Bell,
+            },
+            { id: "profile", label: tr("প্রোফাইল ও পাসওয়ার্ড", "Profile & Password"), icon: User },
+            ...(!isSeller ? [{ id: "become_seller", label: tr("বিক্রেতা হোন", "Become a Seller"), icon: Store }] : []),
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -230,44 +338,212 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
           })}
         </div>
 
-        {loading && <p style={{ color: "var(--color-text-muted)", marginBottom: 12 }}>ডেটা লোড হচ্ছে...</p>}
+        {loading && (
+          <p style={{ color: "var(--color-text-muted)", marginBottom: 12 }}>
+            {tr("ডেটা লোড হচ্ছে...", "Loading data...")}
+          </p>
+        )}
 
         {/* অর্ডার */}
         {tab === "orders" && (
           <div className="panel-card">
-            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-              <h3 style={{ margin: 0 }}>আমার অর্ডারসমূহ</h3>
-              <select className="sort-select" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                <option value="BKASH">পেমেন্ট মেথড: bKash</option>
-                <option value="NAGAD">Nagad</option>
-                <option value="SSLCOMMERZ">SSLCommerz</option>
-                <option value="COD">Cash on Delivery</option>
-              </select>
+            {paymentBanner && (
+              <div
+                className={paymentBanner.status === "success" ? "panel-card" : "form-error"}
+                style={
+                  paymentBanner.status === "success"
+                    ? { background: "#ecfdf5", borderColor: "#6ee7b7", color: "#065f46", marginBottom: 14 }
+                    : { marginBottom: 14 }
+                }
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <span>
+                    {paymentBanner.status === "success"
+                      ? tr(
+                          `SSLCommerz পেমেন্ট সফল হয়েছে! অর্ডার: ${paymentBanner.orderNo || "—"} · Txn: ${paymentBanner.tranId || "—"}`,
+                          `SSLCommerz payment successful! Order: ${paymentBanner.orderNo || "—"} · Txn: ${paymentBanner.tranId || "—"}`
+                        )
+                      : paymentBanner.status === "cancel"
+                        ? tr(
+                            `পেমেন্ট বাতিল হয়েছে। আপনার অর্ডারটি${paymentBanner.orderNo ? ` (${paymentBanner.orderNo})` : ""} এখানে সংরক্ষিত আছে — নিচের বাটনে ক্লিক করে আবার পেমেন্ট অথবা COD নিশ্চিত করতে পারবেন।`,
+                            `Payment cancelled. Your order${paymentBanner.orderNo ? ` (${paymentBanner.orderNo})` : ""} is saved below — click Pay Now or Confirm COD anytime.`
+                          )
+                        : tr(
+                            `SSLCommerz পেমেন্ট ব্যর্থ হয়েছে${paymentBanner.reason ? ` (${paymentBanner.reason})` : ""}।`,
+                            `SSLCommerz payment failed${paymentBanner.reason ? ` (${paymentBanner.reason})` : ""}.`
+                          )}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    style={{ height: 28, fontSize: "0.75rem" }}
+                    onClick={() => setPaymentBanner(null)}
+                  >
+                    {tr("বন্ধ", "Dismiss")}
+                  </button>
+                </div>
+              </div>
+            )}
+            <div style={{ marginBottom: 16 }}>
+              <h3 style={{ marginBottom: 10 }}>{tr("আমার অর্ডারসমূহ", "My Orders")}</h3>
+
+              {/* ২টি সহজ পেমেন্ট অপশন কার্ড: Pay Now vs Cash on Delivery */}
+              <div className="payment-choice-grid">
+                <button
+                  type="button"
+                  className={`payment-choice-card ${payMethod === "SSLCOMMERZ" ? "active" : ""}`}
+                  onClick={() => setPayMethod("SSLCOMMERZ")}
+                >
+                  <span className="payment-choice-icon online">
+                    <CreditCard size={20} />
+                  </span>
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <strong style={{ display: "block", fontSize: "0.94rem" }}>
+                      {tr("এখনই পেমেন্ট করুন", "Pay Online Now")}
+                    </strong>
+                    <span style={{ fontSize: "0.78rem", color: "var(--color-text-subtle)" }}>
+                      {tr(
+                        "SSLCommerz — কার্ড, বিকাশ, নগদ ও নেট ব্যাংকিং",
+                        "SSLCommerz — Card, bKash, Nagad & Net Banking"
+                      )}
+                    </span>
+                  </span>
+                  <span className="shipping-zone-radio" />
+                </button>
+
+                <button
+                  type="button"
+                  className={`payment-choice-card cod ${payMethod === "COD" ? "active" : ""}`}
+                  onClick={() => setPayMethod("COD")}
+                >
+                  <span className="payment-choice-icon cod">
+                    <Banknote size={20} />
+                  </span>
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <strong style={{ display: "block", fontSize: "0.94rem" }}>
+                      {tr("ক্যাশ অন ডেলিভারি (COD)", "Cash on Delivery (COD)")}
+                    </strong>
+                    <span style={{ fontSize: "0.78rem", color: "var(--color-text-subtle)" }}>
+                      {tr(
+                        "পণ্য হাতে পেয়ে ডেলিভারি ম্যানের কাছে পরিশোধ",
+                        "Pay in cash when your parcel arrives"
+                      )}
+                    </span>
+                  </span>
+                  <span className="shipping-zone-radio" />
+                </button>
+              </div>
+
+              <div
+                className={`payment-choice-note ${payMethod === "COD" ? "cod" : "online"}`}
+              >
+                {payMethod === "SSLCOMMERZ" ? (
+                  <>
+                    <CreditCard size={16} />
+                    <span>
+                      {tr(
+                        "নিচের যেকোনো 'UNPAID' অর্ডারে 'এখনই পেমেন্ট করুন' ক্লিক করলে নিরাপদ SSLCommerz পেমেন্ট পেজে নিয়ে যাবে।",
+                        "Click 'Pay Now' on any UNPAID order below to complete payment securely via SSLCommerz."
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Banknote size={16} />
+                    <span>
+                      {tr(
+                        "আপনি ক্যাশ অন ডেলিভারি বেছে নিয়েছেন — 'COD নিশ্চিত করুন' ক্লিক করলে এখন কোনো টাকা কাটা হবে না, পণ্য হাতে পেয়ে পরিশোধ করবেন।",
+                        "Cash on Delivery selected — click 'Confirm COD' below and pay only when your parcel is delivered."
+                      )}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
             {orders.length === 0 ? (
-              <p style={{ color: "var(--color-text-muted)" }}>এখনো কোনো অর্ডার নেই।</p>
-            ) : (
+              <p style={{ color: "var(--color-text-muted)" }}>
+                {tr("এখনো কোনো অর্ডার নেই।", "You have not placed any orders yet.")}
+              </p>
+            ) : (() => {
+              const filteredOrders = orders.filter((ord) =>
+                matchSearch(orderSearch, [
+                  ord.order_number,
+                  ord.order_status,
+                  ord.payment_status,
+                  ord.grand_total,
+                  ...(ord.seller_orders || []).map((so) => so.shop_name),
+                ])
+              );
+              const orderLimit = getLimit("acct_orders");
+              return (
+              <>
+              <div style={{ marginBottom: 12 }}>
+                <SearchInput
+                  value={orderSearch}
+                  onChange={setOrderSearch}
+                  placeholder={tr("অর্ডার #, দোকান বা স্ট্যাটাস খুঁজুন...", "Search order #, shop, or status...")}
+                />
+              </div>
               <div className="list-stack">
-                {orders.map((ord) => (
+                {filteredOrders.slice(0, orderLimit).map((ord) => (
                   <div key={ord.id} className="panel-card" style={{ marginBottom: 0, background: "var(--color-bg)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
                       <div>
                         <strong className="numeric">{ord.order_number}</strong>
                         <div style={{ fontSize: "0.85rem", color: "var(--color-text-muted)" }}>
-                          মোট: <strong className="numeric">{formatBDT(ord.grand_total)}</strong> · ডেলিভারি: {formatBDT(ord.shipping_total)}
+                          {tr("মোট:", "Total:")} <strong className="numeric">{fmtMoney(ord.grand_total)}</strong> · {tr("ডেলিভারি:", "Delivery:")} {fmtMoney(ord.shipping_total)}
                         </div>
+                        {ord.created_at && (
+                          <div className="numeric" style={{ fontSize: "0.75rem", color: "var(--color-text-subtle)" }}>
+                            {tr("অর্ডার তারিখ:", "Ordered:")} {fmtDateTime(ord.created_at, isBn)}
+                          </div>
+                        )}
                       </div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                         <span className={`status-pill ${ord.order_status.toLowerCase()}`}>{ord.order_status}</span>
                         <span className={`status-pill ${ord.payment_status.toLowerCase()}`}>{ord.payment_status}</span>
-                        {ord.payment_status === "UNPAID" && ord.order_status !== "CANCELLED" && (
-                          <button type="button" className="btn-primary" style={{ height: 32, fontSize: "0.8rem" }} onClick={() => handleInitiatePayment(ord.id)}>
-                            পেমেন্ট করুন
+                        {["UNPAID", "PENDING", "FAILED"].includes(ord.payment_status) && ord.order_status !== "CANCELLED" && (
+                          <button
+                            type="button"
+                            className={payMethod === "COD" ? "btn-cta" : "btn-primary"}
+                            style={{ height: 34, fontSize: "0.8rem", padding: "0 14px" }}
+                            onClick={() => handleInitiatePayment(ord.id)}
+                          >
+                            {payMethod === "COD" ? (
+                              <>
+                                <Banknote size={14} />
+                                <span>{tr("COD নিশ্চিত করুন", "Confirm COD")}</span>
+                              </>
+                            ) : (
+                              <>
+                                <CreditCard size={14} />
+                                <span>
+                                  {tr(
+                                    `এখনই পেমেন্ট (${fmtMoney(ord.grand_total)})`,
+                                    `Pay Now (${fmtMoney(ord.grand_total)})`
+                                  )}
+                                </span>
+                              </>
+                            )}
                           </button>
                         )}
                         {!["DELIVERED", "CANCELLED"].includes(ord.order_status) && (
                           <button type="button" className="btn-danger" style={{ height: 32, fontSize: "0.8rem" }} onClick={() => handleCancelOrder(ord.id)}>
-                            বাতিল
+                            {tr("বাতিল", "Cancel")}
+                          </button>
+                        )}
+                        {ord.order_status === "DELIVERED" && ord.payment_status === "PAID" && (
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            style={{ height: 32, fontSize: "0.8rem", borderColor: "#fdba74", color: "#9a3412" }}
+                            onClick={() => {
+                              setRefundOrderId(ord.id);
+                              setTab("refunds");
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
+                          >
+                            <RotateCcw size={13} /> {tr("রিফান্ড আবেদন", "Request Refund")}
                           </button>
                         )}
                         <button
@@ -276,31 +552,34 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                           style={{ height: 32, fontSize: "0.8rem" }}
                           onClick={async () => {
                             try {
-                              const tr = await ordersApi.tracking(ord.id);
-                              setTrackingMap((prev) => ({ ...prev, [ord.id]: tr }));
+                              const trData = await ordersApi.tracking(ord.id);
+                              setTrackingMap((prev) => ({ ...prev, [ord.id]: trData }));
                             } catch (err) {
                               onNotify(err.message, "info");
                             }
                           }}
                         >
-                          ট্র্যাকিং
+                          {tr("ট্র্যাকিং", "Tracking")}
                         </button>
                       </div>
                     </div>
                     {trackingMap[ord.id] && (
                       <div className="demo-hint" style={{ marginTop: 10 }}>
-                        <strong>ট্র্যাকিং ({trackingMap[ord.id].order_status}):</strong>{" "}
+                        <strong>{tr("ট্র্যাকিং", "Tracking")} ({trackingMap[ord.id].order_status}):</strong>{" "}
                         {(trackingMap[ord.id].history || [])
-                          .map((h) => `${h.new_status}${h.note ? ` (${h.note})` : ""}`)
-                          .join(" → ") || "কোনো আপডেট নেই"}
+                          .map(
+                            (h) =>
+                              `${h.new_status}${h.note ? ` (${h.note})` : ""}${h.created_at ? ` [${fmtDateTime(h.created_at, isBn)}]` : ""}`
+                          )
+                          .join(" → ") || tr("কোনো আপডেট নেই", "No updates yet")}
                       </div>
                     )}
                     {ord.seller_orders?.map((so) => (
                       <div key={so.id} style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--color-border)", fontSize: "0.86rem" }}>
-                        <strong>{so.shop_name}</strong> · সাব-মোট: {formatBDT(so.subtotal)}
+                        <strong>{so.shop_name}</strong> · {tr("সাব-মোট:", "Subtotal:")} {fmtMoney(so.subtotal)}
                         {so.items?.map((it) => (
                           <div key={it.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
-                            <span>• {it.product_title} × {it.quantity} ({formatBDT(it.subtotal)})</span>
+                            <span>• {it.product_title} × {fmtDigits(it.quantity)} ({fmtMoney(it.subtotal)})</span>
                             {ord.order_status === "DELIVERED" && (
                               <button
                                 type="button"
@@ -308,7 +587,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                                 style={{ height: 28, fontSize: "0.75rem" }}
                                 onClick={() => setReviewDraft({ order_item: it.id, rating: 5, comment: "" })}
                               >
-                                <Star size={12} /> রিভিউ
+                                <Star size={12} /> {tr("রিভিউ", "Review")}
                               </button>
                             )}
                           </div>
@@ -318,26 +597,42 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                   </div>
                 ))}
               </div>
-            )}
+              <SeeMoreBar
+                total={filteredOrders.length}
+                visible={orderLimit}
+                onMore={() => showMore("acct_orders")}
+                onReset={() => resetLimit("acct_orders")}
+                tr={tr}
+                fmtDigits={fmtDigits}
+              />
+              </>
+              );
+            })()}
 
             {reviewDraft.order_item && (
               <form onSubmit={handleSubmitReview} className="panel-card" style={{ marginTop: 16 }}>
-                <h3>ভেরিফায়েড পারচেজ রিভিউ লিখুন</h3>
+                <h3>{tr("ভেরিফায়েড পারচেজ রিভিউ লিখুন", "Write a Verified Purchase Review")}</h3>
                 <div className="form-grid">
                   <div className="form-field">
-                    <label>রেটিং (১–৫)</label>
+                    <label>{tr("রেটিং (১–৫)", "Rating (1–5)")}</label>
                     <select value={reviewDraft.rating} onChange={(e) => setReviewDraft({ ...reviewDraft, rating: e.target.value })}>
-                      {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} স্টার</option>)}
+                      {[5, 4, 3, 2, 1].map((n) => (
+                        <option key={n} value={n}>{fmtDigits(n)} {tr("স্টার", "star(s)")}</option>
+                      ))}
                     </select>
                   </div>
                   <div className="form-field">
-                    <label>মতামত</label>
-                    <input value={reviewDraft.comment} onChange={(e) => setReviewDraft({ ...reviewDraft, comment: e.target.value })} placeholder="পণ্যের মান কেমন ছিল?" />
+                    <label>{tr("মতামত", "Comment")}</label>
+                    <input
+                      value={reviewDraft.comment}
+                      onChange={(e) => setReviewDraft({ ...reviewDraft, comment: e.target.value })}
+                      placeholder={tr("পণ্যের মান কেমন ছিল?", "How was the product quality?")}
+                    />
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <button type="submit" className="btn-primary">রিভিউ জমা দিন</button>
-                  <button type="button" className="btn-outline" onClick={() => setReviewDraft({ order_item: "", rating: 5, comment: "" })}>বাতিল</button>
+                  <button type="submit" className="btn-primary">{tr("রিভিউ জমা দিন", "Submit Review")}</button>
+                  <button type="button" className="btn-outline" onClick={() => setReviewDraft({ order_item: "", rating: 5, comment: "" })}>{tr("বাতিল", "Cancel")}</button>
                 </div>
               </form>
             )}
@@ -347,13 +642,13 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
         {/* ঠিকানা */}
         {tab === "addresses" && (
           <div className="panel-card">
-            <h3>সংরক্ষিত ঠিকানা</h3>
+            <h3>{tr("সংরক্ষিত ঠিকানা", "Saved Addresses")}</h3>
             <div className="list-stack" style={{ marginBottom: 18 }}>
-              {addresses.map((addr) => (
+              {addresses.slice(0, getLimit("acct_addresses")).map((addr) => (
                 <div key={addr.id} className="list-row-card">
                   <div>
                     <strong>{addr.full_name}</strong> ({addr.address_type}){" "}
-                    {addr.is_default && <span className="status-pill approved">Default</span>}
+                    {addr.is_default && <span className="status-pill approved">{tr("ডিফল্ট", "Default")}</span>}
                     <div style={{ fontSize: "0.86rem", color: "var(--color-text-muted)" }}>
                       {addr.street_address}, {addr.area}, {addr.district} · {addr.phone}
                     </div>
@@ -366,10 +661,10 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                         onClick={async () => {
                           await addressesApi.setDefault(addr.id);
                           loadData();
-                          onNotify("ডিফল্ট ঠিকানা সেট হয়েছে!", "success");
+                          onNotify(tr("ডিফল্ট ঠিকানা সেট হয়েছে!", "Default address updated!"), "success");
                         }}
                       >
-                        ডিফল্ট করুন
+                        {tr("ডিফল্ট করুন", "Set Default")}
                       </button>
                     )}
                     <button
@@ -378,7 +673,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                       onClick={async () => {
                         await addressesApi.remove(addr.id);
                         loadData();
-                        onNotify("ঠিকানা মুছে ফেলা হয়েছে।", "info");
+                        onNotify(tr("ঠিকানা মুছে ফেলা হয়েছে।", "Address removed."), "info");
                       }}
                     >
                       <Trash2 size={14} />
@@ -386,21 +681,29 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                   </div>
                 </div>
               ))}
+              <SeeMoreBar
+                total={addresses.length}
+                visible={getLimit("acct_addresses")}
+                onMore={() => showMore("acct_addresses")}
+                onReset={() => resetLimit("acct_addresses")}
+                tr={tr}
+                fmtDigits={fmtDigits}
+              />
             </div>
 
-            <h3>নতুন ঠিকানা যোগ করুন</h3>
+            <h3>{tr("নতুন ঠিকানা যোগ করুন", "Add New Address")}</h3>
             <form onSubmit={handleAddAddress}>
               <div className="form-grid-3">
                 <div className="form-field">
-                  <label>নাম *</label>
+                  <label>{tr("নাম *", "Full Name *")}</label>
                   <input required value={addrForm.full_name} onChange={(e) => setAddrForm({ ...addrForm, full_name: e.target.value })} />
                 </div>
                 <div className="form-field">
-                  <label>ফোন *</label>
+                  <label>{tr("ফোন *", "Phone *")}</label>
                   <input required value={addrForm.phone} onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })} placeholder="01711000000" />
                 </div>
                 <div className="form-field">
-                  <label>ধরণ</label>
+                  <label>{tr("ধরণ", "Address Type")}</label>
                   <select value={addrForm.address_type} onChange={(e) => setAddrForm({ ...addrForm, address_type: e.target.value })}>
                     <option value="HOME">HOME</option>
                     <option value="OFFICE">OFFICE</option>
@@ -411,23 +714,23 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
               </div>
               <div className="form-grid-3">
                 <div className="form-field">
-                  <label>বিভাগ</label>
+                  <label>{tr("বিভাগ", "Division")}</label>
                   <input value={addrForm.division} onChange={(e) => setAddrForm({ ...addrForm, division: e.target.value })} />
                 </div>
                 <div className="form-field">
-                  <label>জেলা *</label>
+                  <label>{tr("জেলা *", "District *")}</label>
                   <input required value={addrForm.district} onChange={(e) => setAddrForm({ ...addrForm, district: e.target.value })} />
                 </div>
                 <div className="form-field">
-                  <label>এলাকা</label>
+                  <label>{tr("এলাকা", "Area")}</label>
                   <input value={addrForm.area} onChange={(e) => setAddrForm({ ...addrForm, area: e.target.value })} />
                 </div>
               </div>
               <div className="form-field">
-                <label>বিস্তারিত ঠিকানা *</label>
+                <label>{tr("বিস্তারিত ঠিকানা *", "Street Address *")}</label>
                 <input required value={addrForm.street_address} onChange={(e) => setAddrForm({ ...addrForm, street_address: e.target.value })} />
               </div>
-              <button type="submit" className="btn-primary">ঠিকানা সংরক্ষণ করুন</button>
+              <button type="submit" className="btn-primary">{tr("ঠিকানা সংরক্ষণ করুন", "Save Address")}</button>
             </form>
           </div>
         )}
@@ -435,22 +738,25 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
         {/* উইশলিস্ট */}
         {tab === "wishlist" && (
           <div className="panel-card">
-            <h3>আমার উইশলিস্ট</h3>
+            <h3>{tr("আমার উইশলিস্ট", "My Wishlist")}</h3>
             {!wishlist.items?.length ? (
-              <p style={{ color: "var(--color-text-muted)" }}>উইশলিস্টে কোনো পণ্য নেই।</p>
+              <p style={{ color: "var(--color-text-muted)" }}>
+                {tr("উইশলিস্টে কোনো পণ্য নেই।", "Your wishlist is empty.")}
+              </p>
             ) : (
+              <>
               <div className="list-stack">
-                {wishlist.items.map((item) => (
+                {wishlist.items.slice(0, getLimit("acct_wishlist")).map((item) => (
                   <div key={item.id} className="list-row-card">
                     <div>
                       <strong>{item.product_title}</strong>
                       <div className="numeric" style={{ color: "var(--color-primary)", fontWeight: 700 }}>
-                        {formatBDT(item.product_price)}
+                        {fmtMoney(item.product_price)}
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 8 }}>
                       <button type="button" className="btn-primary" onClick={() => handleMoveToCart(item.id)}>
-                        কার্টে নিন
+                        {tr("কার্টে নিন", "Move to Cart")}
                       </button>
                       <button
                         type="button"
@@ -466,14 +772,34 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                   </div>
                 ))}
               </div>
+              <SeeMoreBar
+                total={wishlist.items.length}
+                visible={getLimit("acct_wishlist")}
+                onMore={() => showMore("acct_wishlist")}
+                onReset={() => resetLimit("acct_wishlist")}
+                tr={tr}
+                fmtDigits={fmtDigits}
+              />
+              </>
             )}
           </div>
+        )}
+
+        {/* রিফান্ড আবেদন */}
+        {tab === "refunds" && (
+          <AccountRefundsTab
+            orders={orders}
+            appeals={refundAppeals}
+            preselectedOrderId={refundOrderId}
+            onSubmitted={loadData}
+            onNotify={onNotify}
+          />
         )}
 
         {/* অভিযোগ */}
         {tab === "complaints" && (
           <div className="panel-card">
-            <h3>নতুন অভিযোগ জমা দিন</h3>
+            <h3>{tr("নতুন অভিযোগ জমা দিন", "Submit a Complaint")}</h3>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -485,7 +811,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                   });
                   setComplaintForm({ complaint_type: "DELIVERY_DELAY", order: "", description: "" });
                   await loadData();
-                  onNotify("অভিযোগ জমা হয়েছে!", "success");
+                  onNotify(tr("অভিযোগ জমা হয়েছে!", "Complaint submitted!"), "success");
                 } catch (err) {
                   onNotify(err.message, "info");
                 }
@@ -494,7 +820,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
             >
               <div className="form-grid">
                 <div className="form-field">
-                  <label>ধরণ</label>
+                  <label>{tr("ধরণ", "Type")}</label>
                   <select value={complaintForm.complaint_type} onChange={(e) => setComplaintForm({ ...complaintForm, complaint_type: e.target.value })}>
                     <option value="DELIVERY_DELAY">Delivery Delay</option>
                     <option value="ITEM_CONDITION">Item Condition</option>
@@ -503,77 +829,143 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                   </select>
                 </div>
                 <div className="form-field">
-                  <label>অর্ডার (ঐচ্ছিক)</label>
+                  <label>{tr("অর্ডার (ঐচ্ছিক)", "Order (Optional)")}</label>
                   <select value={complaintForm.order} onChange={(e) => setComplaintForm({ ...complaintForm, order: e.target.value })}>
-                    <option value="">নির্বাচন করুন</option>
+                    <option value="">{tr("নির্বাচন করুন", "Select an order")}</option>
                     {orders.map((o) => <option key={o.id} value={o.id}>{o.order_number}</option>)}
                   </select>
                 </div>
               </div>
               <div className="form-field">
-                <label>বিস্তারিত বিবরণ *</label>
+                <label>{tr("বিস্তারিত বিবরণ *", "Details *")}</label>
                 <textarea rows={2} required value={complaintForm.description} onChange={(e) => setComplaintForm({ ...complaintForm, description: e.target.value })} />
               </div>
-              <button type="submit" className="btn-primary">অভিযোগ পাঠান</button>
+              <button type="submit" className="btn-primary">{tr("অভিযোগ পাঠান", "Submit Complaint")}</button>
             </form>
 
-            <h3>আমার অভিযোগসমূহ</h3>
-            <div className="list-stack">
-              {complaints.map((c) => (
-                <div key={c.id} className="list-row-card">
-                  <div>
-                    <strong>{c.complaint_type}</strong> — <span className={`status-pill ${c.status.toLowerCase()}`}>{c.status}</span>
-                    <div style={{ fontSize: "0.86rem", color: "var(--color-text-muted)" }}>{c.description}</div>
-                    {c.resolution && <div style={{ fontSize: "0.86rem", color: "#15803d", fontWeight: 600 }}>সমাধান: {c.resolution}</div>}
-                  </div>
-                </div>
-              ))}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>{tr("আমার অভিযোগসমূহ", "My Complaints")}</h3>
+              <SearchInput
+                value={complaintSearch}
+                onChange={setComplaintSearch}
+                placeholder={tr("অভিযোগ খুঁজুন...", "Search complaints...")}
+              />
             </div>
+            {(() => {
+              const filteredComplaints = complaints.filter((c) =>
+                matchSearch(complaintSearch, [c.complaint_type, c.description, c.status, c.resolution])
+              );
+              const compLimit = getLimit("acct_complaints");
+              return (
+                <>
+                <div className="list-stack">
+                  {filteredComplaints.slice(0, compLimit).map((c) => (
+                    <div key={c.id} className="list-row-card">
+                      <div>
+                        <strong>{c.complaint_type}</strong> — <span className={`status-pill ${c.status.toLowerCase()}`}>{c.status}</span>
+                        {c.created_at && (
+                          <span className="numeric" style={{ fontSize: "0.74rem", color: "var(--color-text-subtle)", marginLeft: 8 }}>
+                            {fmtDateTime(c.created_at, isBn)}
+                          </span>
+                        )}
+                        <div style={{ fontSize: "0.86rem", color: "var(--color-text-muted)" }}>{c.description}</div>
+                        {c.resolution && (
+                          <div style={{ fontSize: "0.86rem", color: "#15803d", fontWeight: 600 }}>
+                            {tr("সমাধান:", "Resolution:")} {c.resolution}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <SeeMoreBar
+                  total={filteredComplaints.length}
+                  visible={compLimit}
+                  onMore={() => showMore("acct_complaints")}
+                  onReset={() => resetLimit("acct_complaints")}
+                  tr={tr}
+                  fmtDigits={fmtDigits}
+                />
+                </>
+              );
+            })()}
           </div>
         )}
 
         {/* নোটিফিকেশন */}
         {tab === "notifications" && (
           <div className="panel-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <h3 style={{ margin: 0 }}>নোটিফিকেশনসমূহ</h3>
-              <button
-                type="button"
-                className="btn-outline"
-                onClick={async () => {
-                  await notificationsApi.readAll();
-                  loadData();
-                  onNotify("সব নোটিফিকেশন পড়া হয়েছে!", "success");
-                }}
-              >
-                সব পড়া হিসেবে চিহ্নিত করুন
-              </button>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
+              <h3 style={{ margin: 0 }}>{tr("নোটিফিকেশনসমূহ", "Notifications")}</h3>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <SearchInput
+                  value={notifSearch}
+                  onChange={setNotifSearch}
+                  placeholder={tr("নোটিফিকেশন খুঁজুন...", "Search notifications...")}
+                />
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={async () => {
+                    await notificationsApi.readAll();
+                    loadData();
+                    onNotify(tr("সব নোটিফিকেশন পড়া হয়েছে!", "All notifications marked as read!"), "success");
+                  }}
+                >
+                  {tr("সব পড়া হিসেবে চিহ্নিত করুন", "Mark All as Read")}
+                </button>
+              </div>
             </div>
-            <div className="list-stack" style={{ marginBottom: 18 }}>
-              {notifications.map((n) => (
-                <div key={n.id} className="list-row-card" style={{ opacity: n.is_read ? 0.72 : 1 }}>
-                  <div>
-                    {!n.is_read && <span className="unread-dot" style={{ marginRight: 8 }} />}
-                    <strong>{n.title}</strong>
-                    <div style={{ fontSize: "0.86rem", color: "var(--color-text-muted)" }}>{n.message}</div>
-                  </div>
-                  {!n.is_read && (
-                    <button
-                      type="button"
-                      className="btn-outline"
-                      onClick={async () => {
-                        await notificationsApi.markRead(n.id);
-                        loadData();
-                      }}
-                    >
-                      পড়েছি
-                    </button>
-                  )}
+            {(() => {
+              const filteredNotifs = notifications.filter((n) =>
+                matchSearch(notifSearch, [n.title, n.message])
+              );
+              const notifLimit = getLimit("acct_notifs");
+              return (
+                <>
+                <div className="list-stack" style={{ marginBottom: 10 }}>
+                  {filteredNotifs.slice(0, notifLimit).map((n) => (
+                    <div key={n.id} className="list-row-card" style={{ opacity: n.is_read ? 0.72 : 1 }}>
+                      <div>
+                        {!n.is_read && <span className="unread-dot" style={{ marginRight: 8 }} />}
+                        <strong>{n.title}</strong>
+                        <div style={{ fontSize: "0.86rem", color: "var(--color-text-muted)" }}>{n.message}</div>
+                        {n.created_at && (
+                          <div className="numeric" style={{ fontSize: "0.73rem", color: "var(--color-text-subtle)", marginTop: 2 }}>
+                            {fmtDateTime(n.created_at, isBn)}
+                          </div>
+                        )}
+                      </div>
+                      {!n.is_read && (
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          onClick={async () => {
+                            await notificationsApi.markRead(n.id);
+                            loadData();
+                          }}
+                        >
+                          {tr("পড়েছি", "Mark Read")}
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+                <div style={{ marginBottom: 14 }}>
+                  <SeeMoreBar
+                    total={filteredNotifs.length}
+                    visible={notifLimit}
+                    onMore={() => showMore("acct_notifs")}
+                    onReset={() => resetLimit("acct_notifs")}
+                    tr={tr}
+                    fmtDigits={fmtDigits}
+                  />
+                </div>
+                </>
+              );
+            })()}
             <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", paddingTop: 12, borderTop: "1px solid var(--color-border)" }}>
-              <strong>নোটিফিকেশন পছন্দ:</strong>
+              <strong>{tr("নোটিফিকেশন পছন্দ:", "Notification Preferences:")}</strong>
               {["in_app_enabled", "email_enabled", "sms_enabled"].map((k) => (
                 <label key={k} style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: "0.88rem" }}>
                   <input
@@ -582,7 +974,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                     onChange={async (e) => {
                       const updated = await notificationsApi.updatePreferences({ [k]: e.target.checked });
                       setPrefs(updated);
-                      onNotify("পছন্দ আপডেট হয়েছে।", "success");
+                      onNotify(tr("পছন্দ আপডেট হয়েছে।", "Preferences updated."), "success");
                     }}
                   />
                   <span>{k.replace("_enabled", "").toUpperCase()}</span>
@@ -596,60 +988,103 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
         {tab === "profile" && (
           <div className="form-grid">
             <form onSubmit={handleSaveProfile} className="panel-card">
-              <h3>প্রোফাইল তথ্য</h3>
+              <h3>{tr("প্রোফাইল তথ্য", "Profile Details")}</h3>
               <div className="form-field">
-                <label>পূর্ণ নাম</label>
+                <label>{tr("পূর্ণ নাম", "Full Name")}</label>
                 <input required value={profileName} onChange={(e) => setProfileName(e.target.value)} />
               </div>
               <div className="form-field">
-                <label>ফোন নম্বর</label>
+                <label>{tr("ফোন নম্বর", "Phone Number")}</label>
                 <input value={profilePhone} onChange={(e) => setProfilePhone(e.target.value)} />
               </div>
-              <button type="submit" className="btn-primary">সংরক্ষণ করুন</button>
+              <button type="submit" className="btn-primary">{tr("সংরক্ষণ করুন", "Save Changes")}</button>
             </form>
 
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                try {
-                  const res = await accountsApi.changePassword(pwForm);
-                  setPwForm({ old_password: "", password: "", password_confirm: "" });
-                  onNotify(res.message, "success");
-                } catch (err) {
-                  onNotify(err.message, "info");
-                }
-              }}
-              className="panel-card"
-            >
-              <h3><KeyRound size={16} /> পাসওয়ার্ড পরিবর্তন</h3>
-              <div className="form-field">
-                <label>বর্তমান পাসওয়ার্ড</label>
-                <input type="password" required value={pwForm.old_password} onChange={(e) => setPwForm({ ...pwForm, old_password: e.target.value })} />
-              </div>
-              <div className="form-field">
-                <label>নতুন পাসওয়ার্ড</label>
-                <input type="password" required value={pwForm.password} onChange={(e) => setPwForm({ ...pwForm, password: e.target.value })} />
-              </div>
-              <div className="form-field">
-                <label>নিশ্চিত করুন</label>
-                <input type="password" required value={pwForm.password_confirm} onChange={(e) => setPwForm({ ...pwForm, password_confirm: e.target.value })} />
-              </div>
-              <button type="submit" className="btn-primary">পাসওয়ার্ড বদলান</button>
-            </form>
+            {user?.has_usable_password === false ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    const res = await accountsApi.setPassword({
+                      password: pwForm.password,
+                      password_confirm: pwForm.password_confirm,
+                    });
+                    setPwForm({ old_password: "", password: "", password_confirm: "" });
+                    await refreshProfile();
+                    onNotify(
+                      tr(
+                        "পাসওয়ার্ড সফলভাবে সেট হয়েছে! এখন ইমেইল ও পাসওয়ার্ড দিয়েও লগইন করতে পারবেন।",
+                        res.message || "Password set successfully!"
+                      ),
+                      "success"
+                    );
+                  } catch (err) {
+                    onNotify(err.message, "info");
+                  }
+                }}
+                className="panel-card"
+              >
+                <h3><KeyRound size={16} /> {tr("পাসওয়ার্ড সেট করুন (ঐচ্ছিক)", "Set a Password (Optional)")}</h3>
+                <p style={{ fontSize: "0.85rem", color: "var(--color-text-muted)", marginBottom: 12 }}>
+                  {tr(
+                    "আপনি Google দিয়ে সাইন-ইন করেছেন, তাই পাসওয়ার্ড বাধ্যতামূলক নয়। চাইলে ভবিষ্যতে ইমেইল+পাসওয়ার্ড লগইনের জন্য একটি পাসওয়ার্ড সেট করতে পারেন।",
+                    "You signed in with Google, so a password is optional. Set one here if you also want to log in with email and password."
+                  )}
+                </p>
+                <div className="form-field">
+                  <label>{tr("নতুন পাসওয়ার্ড", "New Password")}</label>
+                  <input type="password" required minLength={8} value={pwForm.password} onChange={(e) => setPwForm({ ...pwForm, password: e.target.value })} />
+                </div>
+                <div className="form-field">
+                  <label>{tr("নিশ্চিত করুন", "Confirm Password")}</label>
+                  <input type="password" required minLength={8} value={pwForm.password_confirm} onChange={(e) => setPwForm({ ...pwForm, password_confirm: e.target.value })} />
+                </div>
+                <button type="submit" className="btn-primary">{tr("পাসওয়ার্ড সেট করুন", "Set Password")}</button>
+              </form>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    const res = await accountsApi.changePassword(pwForm);
+                    setPwForm({ old_password: "", password: "", password_confirm: "" });
+                    onNotify(res.message, "success");
+                  } catch (err) {
+                    onNotify(err.message, "info");
+                  }
+                }}
+                className="panel-card"
+              >
+                <h3><KeyRound size={16} /> {tr("পাসওয়ার্ড পরিবর্তন", "Change Password")}</h3>
+                <div className="form-field">
+                  <label>{tr("বর্তমান পাসওয়ার্ড", "Current Password")}</label>
+                  <input type="password" required value={pwForm.old_password} onChange={(e) => setPwForm({ ...pwForm, old_password: e.target.value })} />
+                </div>
+                <div className="form-field">
+                  <label>{tr("নতুন পাসওয়ার্ড", "New Password")}</label>
+                  <input type="password" required value={pwForm.password} onChange={(e) => setPwForm({ ...pwForm, password: e.target.value })} />
+                </div>
+                <div className="form-field">
+                  <label>{tr("নিশ্চিত করুন", "Confirm New Password")}</label>
+                  <input type="password" required value={pwForm.password_confirm} onChange={(e) => setPwForm({ ...pwForm, password_confirm: e.target.value })} />
+                </div>
+                <button type="submit" className="btn-primary">{tr("পাসওয়ার্ড বদলান", "Update Password")}</button>
+              </form>
+            )}
           </div>
         )}
 
         {/* কাস্টমার থেকে একই অ্যাকাউন্টে বিক্রেতা হওয়ার আবেদন */}
         {tab === "become_seller" && !isSeller && (
           <form onSubmit={handleApplySeller} className="panel-card" style={{ maxWidth: 640 }}>
-            <h3>বিক্রেতা হিসেবে আবেদন করুন (একই অ্যাকাউন্টে!)</h3>
+            <h3>{tr("বিক্রেতা হিসেবে আবেদন করুন (একই অ্যাকাউন্টে!)", "Apply as a Seller (Same Account!)")}</h3>
             <div className="form-grid">
               <div className="form-field">
-                <label>দোকানের নাম *</label>
+                <label>{tr("দোকানের নাম *", "Shop Name *")}</label>
                 <input required value={applyForm.shop_name} onChange={(e) => setApplyForm({ ...applyForm, shop_name: e.target.value })} />
               </div>
               <div className="form-field">
-                <label>ব্যবসার ধরণ</label>
+                <label>{tr("ব্যবসার ধরণ", "Business Type")}</label>
                 <select value={applyForm.business_type} onChange={(e) => setApplyForm({ ...applyForm, business_type: e.target.value })}>
                   <option value="INDIVIDUAL">Individual</option>
                   <option value="SHOP">Shop</option>
@@ -659,17 +1094,17 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
               </div>
             </div>
             <div className="form-field">
-              <label>ব্যবসার ঠিকানা (ঐচ্ছিক)</label>
+              <label>{tr("ব্যবসার ঠিকানা (ঐচ্ছিক)", "Business Address (Optional)")}</label>
               <select value={applyForm.business_address} onChange={(e) => setApplyForm({ ...applyForm, business_address: e.target.value })}>
-                <option value="">নির্বাচন করুন</option>
+                <option value="">{tr("নির্বাচন করুন", "Select an address")}</option>
                 {addresses.map((a) => <option key={a.id} value={a.id}>{a.full_name} — {a.district}</option>)}
               </select>
             </div>
             <div className="form-field">
-              <label>দোকানের বিবরণ</label>
+              <label>{tr("দোকানের বিবরণ", "Shop Description")}</label>
               <textarea rows={2} value={applyForm.shop_description} onChange={(e) => setApplyForm({ ...applyForm, shop_description: e.target.value })} />
             </div>
-            <button type="submit" className="btn-cta">আবেদন জমা দিন</button>
+            <button type="submit" className="btn-cta">{tr("আবেদন জমা দিন", "Submit Application")}</button>
           </form>
         )}
       </div>

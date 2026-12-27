@@ -63,3 +63,30 @@ export function extractExpiryYear(isoDate) {
   const year = String(isoDate).slice(0, 4);
   return /^\d{4}$/.test(year) ? toBanglaDigits(year) : null;
 }
+
+// ধারাবাহিক তারিখ ও সময় ফরম্যাটার (বাংলা/ইংরেজি উভয় সাপোর্ট করে)
+export function fmtDateTime(iso, isBn = true) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const locale = isBn ? "bn-BD" : "en-US";
+  return d.toLocaleString(locale, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function fmtDate(iso, isBn = true) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const locale = isBn ? "bn-BD" : "en-US";
+  return d.toLocaleDateString(locale, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}

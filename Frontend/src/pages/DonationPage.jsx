@@ -8,6 +8,7 @@ import {
   Shirt,
   Sparkles,
 } from "lucide-react";
+import HeroVideoBackground from "../components/HeroVideoBackground";
 import { useLang } from "../context/LanguageContext";
 
 const PLEDGE_STORAGE_KEY = "sharebondhon_donation_pledges_v1";
@@ -67,6 +68,7 @@ export default function DonationPage({ onNotify, onNavigate }) {
 
         {/* হিরো ব্যানার */}
         <div className="page-hero">
+          <HeroVideoBackground />
           <span className="hero-eyebrow" style={{ marginBottom: 14 }}>
             <HeartHandshake size={16} />
             <span>

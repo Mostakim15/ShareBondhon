@@ -77,6 +77,12 @@ class OrderSerializer(serializers.ModelSerializer):
 
 class CheckoutSerializer(serializers.Serializer):
     address_id = serializers.UUIDField()
+    shipping_zone = serializers.ChoiceField(
+        choices=["INSIDE_DHAKA", "OUTSIDE_DHAKA"],
+        required=False,
+        allow_blank=True,
+        default="",
+    )
     shipping_per_seller = serializers.DecimalField(
         max_digits=12, decimal_places=2, required=False, default=Decimal("0.00"), min_value=Decimal("0.00")
     )

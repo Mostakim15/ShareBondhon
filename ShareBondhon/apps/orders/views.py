@@ -34,10 +34,19 @@ class CheckoutView(APIView):
         ).first()
         if not address:
             return Response({"address_id": "Address not found."}, status=status.HTTP_404_NOT_FOUND)
+        shipping_zone = (serializer.validated_data.get("shipping_zone") or "").strip().upper()
+        shipping_per_seller = serializer.validated_data["shipping_per_seller"]
+        if shipping_zone:
+            from apps.shipping.models import ShippingRate
+
+            ShippingRate.ensure_defaults()
+            rate = ShippingRate.objects.filter(zone=shipping_zone).first()
+            if rate:
+                shipping_per_seller = rate.charge
         order = checkout_cart(
             user=request.user,
             shipping_address=address,
-            shipping_per_seller=serializer.validated_data["shipping_per_seller"],
+            shipping_per_seller=shipping_per_seller,
         )
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 

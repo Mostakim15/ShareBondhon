@@ -20,7 +20,15 @@ export function AuthProvider({ children, onNotify }) {
   useEffect(() => {
     setAuthExpiredListener(() => {
       clearSession();
-      if (onNotify) onNotify("সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে পুনরায় লগইন করুন।", "info");
+      if (onNotify) {
+        const isEn = document.documentElement.lang === "en";
+        onNotify(
+          isEn
+            ? "Your session has expired. Please log in again."
+            : "সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে পুনরায় লগইন করুন।",
+          "info"
+        );
+      }
     });
   }, [clearSession, onNotify]);
 

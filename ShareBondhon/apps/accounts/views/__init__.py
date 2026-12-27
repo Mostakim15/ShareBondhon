@@ -1,8 +1,15 @@
 """Authentication, verification, profile, and password-recovery API views."""
 
+import json
 import logging
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
 
+from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
@@ -13,7 +20,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.accounts.models import EmailOTP, User, UserVerification
+from apps.accounts.models import CustomerProfile, EmailOTP, User, UserVerification
 from apps.accounts.otp import (
     EmailDeliveryError,
     issue_email_otp,
@@ -24,6 +31,7 @@ from apps.accounts.serializers import (
     ChangePasswordSerializer,
     CustomerRegistrationSerializer,
     EmailSerializer,
+    GoogleAuthSerializer,
     LoginSerializer,
     LogoutSerializer,
     OTPVerificationSerializer,
@@ -32,6 +40,7 @@ from apps.accounts.serializers import (
     RefreshTokenRequestSerializer,
     RefreshTokenResponseSerializer,
     SellerRegistrationSerializer,
+    SetPasswordSerializer,
     TokenResponseSerializer,
     UserMeSerializer,
     UserVerificationSerializer,
@@ -284,6 +293,148 @@ class MyVerificationsListView(generics.ListAPIView):
 
     def get_queryset(self):
         return UserVerification.objects.filter(user=self.request.user)
+
+
+class GoogleAuthView(APIView):
+    """Sign in or register via Google Identity Services (no OTP, optional password later)."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        auth=[],
+        tags=["Accounts"],
+        summary="Sign in / sign up with Google ID token",
+        request=GoogleAuthSerializer,
+        responses={200: TokenResponseSerializer, **COMMON_ERROR_RESPONSES},
+    )
+    @transaction.atomic
+    def post(self, request):
+        serializer = GoogleAuthSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
+        if not client_id:
+            return Response(
+                {"detail": "Google Sign-In is not configured on the server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        id_token = serializer.validated_data["id_token"]
+        role = serializer.validated_data.get("role", "customer")
+        shop_name_input = (serializer.validated_data.get("shop_name") or "").strip()
+
+        # Verify Google ID token server-side via Google's tokeninfo endpoint
+        url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": id_token})
+        try:
+            with urllib.request.urlopen(url, timeout=15) as resp:
+                token_info = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError:
+            return Response(
+                {"detail": "Invalid or expired Google token. Please try again."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except urllib.error.URLError as exc:
+            return Response(
+                {"detail": f"Could not verify Google token: {exc.reason}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        if token_info.get("aud") != client_id:
+            return Response(
+                {"detail": "Google token audience mismatch."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if token_info.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+            return Response(
+                {"detail": "Invalid Google token issuer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if str(token_info.get("email_verified", "")).lower() != "true":
+            return Response(
+                {"detail": "Google account email is not verified."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        email = (token_info.get("email") or "").strip().lower()
+        if not email:
+            return Response(
+                {"detail": "Google account did not return an email address."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        full_name = (token_info.get("name") or email.split("@")[0]).strip()
+        is_new_user = False
+        user = User.objects.filter(email__iexact=email).first()
+
+        if not user:
+            is_new_user = True
+            base_username = re.sub(r"[^a-z0-9_]", "", email.split("@")[0].lower()) or "user"
+            username = base_username[:28]
+            counter = 1
+            while User.objects.filter(username__iexact=username).exists():
+                suffix = str(counter)
+                username = f"{base_username[:28 - len(suffix)]}{suffix}"
+                counter += 1
+
+            user = User(
+                email=email,
+                username=username,
+                is_verified=True,
+                is_active=True,
+            )
+            # No password required at Google sign-up; user can set one later if desired.
+            user.set_unusable_password()
+            user.save()
+        elif not user.is_verified:
+            user.is_verified = True
+            user.save(update_fields=["is_verified", "updated_at"])
+
+        if not hasattr(user, "customer_profile"):
+            CustomerProfile.objects.create(user=user, full_name=full_name)
+
+        # If signing in/up as a Seller, create a PENDING SellerProfile until details are completed & approved.
+        if role == "seller" and not hasattr(user, "seller_profile"):
+            from apps.sellers.models import SellerProfile, SellerStatusHistory
+            from core.utils import generate_unique_slug
+
+            initial_shop = shop_name_input or f"{full_name}'s Shop"
+            seller = SellerProfile.objects.create(
+                user=user,
+                shop_name=initial_shop[:200],
+                shop_slug=generate_unique_slug(SellerProfile, initial_shop, slug_field="shop_slug"),
+                seller_status=SellerProfile.Status.PENDING,
+            )
+            SellerStatusHistory.objects.create(
+                seller=seller,
+                changed_by=user,
+                old_status="",
+                new_status=SellerProfile.Status.PENDING,
+                reason="Seller account registered via Google OAuth (pending profile completion).",
+            )
+
+        payload = build_token_response(user)
+        payload["is_new_user"] = is_new_user
+        payload["has_usable_password"] = bool(user.has_usable_password())
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class SetPasswordView(APIView):
+    """Allow Google OAuth users without a password to optionally set one later."""
+
+    permission_classes = [IsVerifiedActive]
+
+    @extend_schema(
+        tags=["Accounts"],
+        summary="Set an initial password (for passwordless Google accounts)",
+        request=SetPasswordSerializer,
+        responses={200: MessageResponseSerializer, **COMMON_ERROR_RESPONSES},
+    )
+    def post(self, request):
+        serializer = SetPasswordSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        request.user.set_password(serializer.validated_data["password"])
+        request.user.save(update_fields=["password", "last_login", "updated_at"])
+        return Response({"message": "Password set successfully! You can now log in with email and password."})
 
 
 class ChangePasswordView(APIView):

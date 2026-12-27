@@ -1,6 +1,5 @@
 import { LayoutDashboard, LogOut, Search, ShoppingCart, Store, User, X } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
-import { CATEGORY_FILTERS } from "../utils/format";
 
 // পরিচ্ছন্ন স্টিকি হেডার + নিচে ক্যাটাগরি রিবন
 // Navbar: Store | Donate | Lang | Role | Login/Signup | Cart (Help সরানো হয়েছে -> Footer এ আছে)
@@ -8,9 +7,9 @@ export default function Header({
   searchQuery,
   onSearchChange,
   activeView,
-  activeCategory,
-  onSelectCategory,
   onNavigate,
+  onLogoClick,
+  onStoreClick,
   cartCount,
   onOpenCart,
   user,
@@ -32,7 +31,8 @@ export default function Header({
           aria-label={t.brandName}
           onClick={(e) => {
             e.preventDefault();
-            onNavigate("store");
+            if (onLogoClick) onLogoClick();
+            else onNavigate("store");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
@@ -75,8 +75,11 @@ export default function Header({
               type="button"
               className={`nav-pill ${activeView === "store" ? "active" : ""}`}
               onClick={() => {
-                onSelectCategory?.("ALL");
-                onNavigate("store");
+                if (onStoreClick) onStoreClick();
+                else {
+                  onSelectCategory?.("ALL");
+                  onNavigate("store");
+                }
               }}
             >
               {lang === "bn" ? "স্টোর" : "Store"}
@@ -180,22 +183,6 @@ export default function Header({
             placeholder={t.searchPlaceholderMobile}
             aria-label={t.searchPlaceholderMobile}
           />
-        </div>
-      </div>
-
-      {/* ন্যাভবারের ঠিক নিচেই সব ক্যাটাগরি সেকশন */}
-      <div className="category-ribbon" aria-label="Categories">
-        <div className="container category-ribbon-inner">
-          {CATEGORY_FILTERS.map((cat) => (
-            <button
-              key={cat.key}
-              type="button"
-              className={`ribbon-chip ${activeView === "store" && activeCategory === cat.key ? "active" : ""}`}
-              onClick={() => onSelectCategory?.(cat.key)}
-            >
-              {t.categories[cat.key]}
-            </button>
-          ))}
         </div>
       </div>
     </header>

@@ -1,6 +1,15 @@
 from rest_framework import serializers
 
-from apps.shipping.models import CourierService, Shipment, ShipmentTracking
+from apps.shipping.models import CourierService, Shipment, ShipmentTracking, ShippingRate
+
+
+class ShippingRateSerializer(serializers.ModelSerializer):
+    updated_by_email = serializers.EmailField(source="updated_by.email", read_only=True, default=None)
+
+    class Meta:
+        model = ShippingRate
+        fields = ["id", "zone", "label_en", "label_bn", "charge", "updated_by_email", "updated_at"]
+        read_only_fields = ["id", "zone", "updated_by_email", "updated_at"]
 
 
 class CourierServiceSerializer(serializers.ModelSerializer):

@@ -239,9 +239,10 @@ export function LanguageProvider({ children }) {
   const fmtMoney = useCallback(
     (amount) => {
       const num = Number(amount || 0);
+      const hasDecimals = Math.abs(num - Math.round(num)) >= 0.005;
       const formatted = num.toLocaleString("en-US", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
+        minimumFractionDigits: hasDecimals ? 2 : 0,
+        maximumFractionDigits: hasDecimals ? 2 : 0,
       });
       return `${ENV.CURRENCY_SYMBOL}${lang === "bn" ? toBanglaDigits(formatted) : formatted}`;
     },

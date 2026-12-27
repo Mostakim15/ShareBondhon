@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BadgeCheck, CreditCard, SearchX, ShieldCheck, Truck } from "lucide-react";
+import { SearchX } from "lucide-react";
 
 import CartDrawer from "./components/CartDrawer";
 import Footer from "./components/Footer";
 import Header from "./components/Header";
+import HelpRail from "./components/HelpRail";
 import HeroBanner from "./components/HeroBanner";
-import MissionSection from "./components/MissionSection";
 import MobileBottomNav from "./components/MobileBottomNav";
+import OfferBannerStrip from "./components/OfferBannerStrip";
 import ProductCard from "./components/ProductCard";
 import ToastContainer from "./components/Toast";
 import TrackingModal from "./components/TrackingModal";
@@ -16,21 +17,26 @@ import { LanguageProvider, useLang } from "./context/LanguageContext";
 import { DEMO_PRODUCTS } from "./data/demoProducts";
 import AuthPage from "./pages/AuthPage";
 import AccountDashboard from "./pages/AccountDashboard";
+import CartPage from "./pages/CartPage";
 import DonationPage from "./pages/DonationPage";
 import HelpPage from "./pages/HelpPage";
 import ManagerDashboard from "./pages/ManagerDashboard";
 import ProductDetailPage from "./pages/ProductDetailPage";
 import SellerDashboard from "./pages/SellerDashboard";
-import { fetchPublishedProducts } from "./services/api";
+import { fetchPublishedProductsPage } from "./services/api";
 import { cartApi, ordersApi, wishlistApi } from "./services/endpoints";
 import { CATEGORY_FILTERS } from "./utils/format";
 import { buildPath, parseRoute, pushRoute } from "./utils/router";
 
 const GUEST_CART_KEY = "sharebondhon_guest_cart_v1";
+const AUTH_RETURN_KEY = "sharebondhon_auth_return_v1";
+const STORE_PAGE_SIZE = 8;
 
 function ShareBondhonApp({ showToast, toasts }) {
   const { user, isAuthenticated, isSeller, isManagerOrAdmin, logout } = useAuth();
-  const { t, fmtDigits } = useLang();
+  const { lang, t, fmtDigits } = useLang();
+  const isBn = lang === "bn";
+  const tr = useCallback((bn, en) => (isBn ? bn : en), [isBn]);
 
   const initialRoute = useMemo(() => parseRoute(), []);
   const [activeView, setActiveView] = useState(initialRoute.view);
@@ -43,20 +49,48 @@ function ShareBondhonApp({ showToast, toasts }) {
   const [managerSellerId, setManagerSellerId] = useState(
     initialRoute.view === "manager" ? initialRoute.sellerId : null
   );
+  const [managerUserId, setManagerUserId] = useState(
+    initialRoute.view === "manager" ? initialRoute.userId : null
+  );
+  const [managerPaymentId, setManagerPaymentId] = useState(
+    initialRoute.view === "manager" ? initialRoute.paymentId : null
+  );
 
   const [products, setProducts] = useState([]);
+  const [totalProductCount, setTotalProductCount] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [hasMoreProducts, setHasMoreProducts] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [dataSource, setDataSource] = useState("live");
   const [loading, setLoading] = useState(true);
 
   const [activeCategory, setActiveCategory] = useState(initialRoute.category || "ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [sortBy, setSortBy] = useState("FEATURED");
+  const [showHeroBanner, setShowHeroBanner] = useState(true);
+
+  const productsReqRef = useRef(0);
+  const loadMoreSentinelRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 280);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [authScreen, setAuthScreen] = useState(initialRoute.authScreen || "login");
+  const [helpSection, setHelpSection] = useState("auto");
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
+
+  const openHelpSection = (section = "auto") => {
+    setHelpSection(section);
+    setActiveView("help");
+    pushRoute(buildPath("help"));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   // Browser Back / Forward sync
   useEffect(() => {
@@ -68,16 +102,73 @@ function ShareBondhonApp({ showToast, toasts }) {
       setSelectedProductId(route.view === "product" ? route.productId : null);
       setManagerProductId(route.view === "manager" ? route.productId : null);
       setManagerSellerId(route.view === "manager" ? route.sellerId : null);
+      setManagerUserId(route.view === "manager" ? route.userId : null);
+      setManagerPaymentId(route.view === "manager" ? route.paymentId : null);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   const openAuthPage = (screen = "login") => {
+    // Remember the exact page user was on (e.g. /cart, /products/:id, /donate) so login returns here
+    if (activeView !== "auth") {
+      const currentPath = window.location.pathname + window.location.search;
+      if (!currentPath.startsWith("/login") && !currentPath.startsWith("/signup") && !currentPath.startsWith("/register")) {
+        try {
+          sessionStorage.setItem(AUTH_RETURN_KEY, currentPath);
+        } catch {
+          // ignore storage errors
+        }
+      }
+    }
     setAuthScreen(screen);
     setActiveView("auth");
     pushRoute(buildPath("auth", { authScreen: screen }));
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const navigateAfterAuth = (explicitTarget) => {
+    let returnPath = null;
+    try {
+      returnPath = sessionStorage.getItem(AUTH_RETURN_KEY);
+      sessionStorage.removeItem(AUTH_RETURN_KEY);
+    } catch {
+      returnPath = null;
+    }
+
+    // New Seller registration via Google should land directly in Seller Dashboard
+    if (explicitTarget === "seller") {
+      navigate("seller");
+      return;
+    }
+
+    // Otherwise check ?next= param or saved return path
+    const nextParam = new URLSearchParams(window.location.search).get("next");
+    const targetPath =
+      (nextParam && nextParam.startsWith("/") ? nextParam : null) ||
+      (returnPath && returnPath.startsWith("/") ? returnPath : null);
+
+    if (
+      targetPath &&
+      !targetPath.startsWith("/login") &&
+      !targetPath.startsWith("/signup") &&
+      !targetPath.startsWith("/register")
+    ) {
+      const urlObj = new URL(targetPath, window.location.origin);
+      const route = parseRoute(urlObj.pathname, urlObj.search);
+      setActiveView(route.view);
+      if (route.category) setActiveCategory(route.category);
+      setSelectedProductId(route.view === "product" ? route.productId : null);
+      setManagerProductId(route.view === "manager" ? route.productId : null);
+      setManagerSellerId(route.view === "manager" ? route.sellerId : null);
+      setManagerUserId(route.view === "manager" ? route.userId : null);
+      setManagerPaymentId(route.view === "manager" ? route.paymentId : null);
+      pushRoute(targetPath, { replace: true });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    navigate(typeof explicitTarget === "string" ? explicitTarget : "store");
   };
 
   const openProductPage = (product) => {
@@ -88,30 +179,99 @@ function ShareBondhonApp({ showToast, toasts }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Django ব্যাকএন্ড থেকে লাইভ পণ্য লোড
-  const loadProducts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const liveProducts = await fetchPublishedProducts({ page_size: 100 });
-      setProducts(liveProducts);
-      setDataSource("live");
-    } catch {
-      if (ENV.ENABLE_DEMO_FALLBACK) {
-        setProducts(DEMO_PRODUCTS);
-        setDataSource("demo");
-      } else {
-        setProducts([]);
-        setDataSource("offline");
-        showToast("Django সার্ভারের সাথে সংযোগ পাওয়া যায়নি।", "info");
+  // Django ব্যাকএন্ড থেকে পেজ বাই পেজ (Infinite Scroll) পণ্য লোড
+  const loadProductsPage = useCallback(
+    async ({ page = 1, append = false } = {}) => {
+      const reqId = ++productsReqRef.current;
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+
+      try {
+        const res = await fetchPublishedProductsPage({
+          page,
+          pageSize: STORE_PAGE_SIZE,
+          categoryKey: activeCategory,
+          search: debouncedSearch,
+          sortBy,
+        });
+        if (reqId !== productsReqRef.current) return;
+        setProducts((prev) => {
+          if (!append) return res.items;
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...res.items.filter((p) => !seen.has(p.id))];
+        });
+        setTotalProductCount(res.count);
+        setCurrentPage(page);
+        setHasMoreProducts(res.hasNext);
+        setDataSource("live");
+      } catch {
+        if (reqId !== productsReqRef.current) return;
+        if (ENV.ENABLE_DEMO_FALLBACK) {
+          const query = debouncedSearch.toLowerCase();
+          let list = DEMO_PRODUCTS.filter((item) => {
+            if (activeCategory !== "ALL" && item.categoryKey !== activeCategory) return false;
+            if (!query) return true;
+            return [item.title, item.description, item.sellerName]
+              .filter(Boolean)
+              .join(" ")
+              .toLowerCase()
+              .includes(query);
+          });
+          if (sortBy === "PRICE_ASC") list = [...list].sort((a, b) => a.price - b.price);
+          if (sortBy === "PRICE_DESC") list = [...list].sort((a, b) => b.price - a.price);
+          const slice = list.slice((page - 1) * STORE_PAGE_SIZE, page * STORE_PAGE_SIZE);
+          setProducts((prev) => (append ? [...prev, ...slice] : slice));
+          setTotalProductCount(list.length);
+          setCurrentPage(page);
+          setHasMoreProducts(page * STORE_PAGE_SIZE < list.length);
+          setDataSource("demo");
+        } else {
+          if (!append) setProducts([]);
+          setHasMoreProducts(false);
+          setDataSource("offline");
+          showToast(
+            tr("Django সার্ভারের সাথে সংযোগ পাওয়া যায়নি।", "Could not connect to the Django server."),
+            "info"
+          );
+        }
+      } finally {
+        if (reqId === productsReqRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [showToast]);
+    },
+    [activeCategory, debouncedSearch, sortBy, showToast, tr]
+  );
+
+  const loadProducts = useCallback(() => loadProductsPage({ page: 1, append: false }), [loadProductsPage]);
 
   useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+    loadProductsPage({ page: 1, append: false });
+  }, [loadProductsPage]);
+
+  const handleLoadMoreProducts = useCallback(() => {
+    if (loading || loadingMore || !hasMoreProducts) return;
+    loadProductsPage({ page: currentPage + 1, append: true });
+  }, [loading, loadingMore, hasMoreProducts, currentPage, loadProductsPage]);
+
+  // IntersectionObserver — নিচে স্ক্রল করলেই পরের পেজ অটো লোড হবে
+  useEffect(() => {
+    if (activeView !== "store" || !hasMoreProducts || loading || loadingMore) return undefined;
+    const node = loadMoreSentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          handleLoadMoreProducts();
+        }
+      },
+      { rootMargin: "260px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [activeView, hasMoreProducts, loading, loadingMore, handleLoadMoreProducts]);
 
   // কার্ট সিঙ্ক: লগইন থাকলে অতিথি কার্ট সার্ভার কার্টে মার্জ করে তারপর Django `/api/v1/cart/` লোড
   const refreshCart = useCallback(async () => {
@@ -149,6 +309,7 @@ function ShareBondhonApp({ showToast, toasts }) {
         price: Number(item.unit_price),
         quantity: item.quantity,
         maxStock: item.available_quantity,
+        imageUrl: item.product_image || null,
       }));
       setCart(mapped);
     } catch {
@@ -160,40 +321,29 @@ function ShareBondhonApp({ showToast, toasts }) {
     refreshCart();
   }, [refreshCart]);
 
-  const filteredProducts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    const list = products.filter((item) => {
-      if (activeCategory !== "ALL" && item.categoryKey !== activeCategory) return false;
-      if (!query) return true;
-      return [
-        item.title,
-        item.description,
-        item.sellerName,
-        item.medicineDetails?.genericName,
-        item.bookDetails?.author,
-        item.clothingDetails?.color,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(query);
-    });
-    if (sortBy === "PRICE_ASC") return [...list].sort((a, b) => a.price - b.price);
-    if (sortBy === "PRICE_DESC") return [...list].sort((a, b) => b.price - a.price);
-    return list;
-  }, [products, activeCategory, searchQuery, sortBy]);
+  const filteredProducts = products;
 
   const totalCartItems = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
     [cart]
   );
 
-  const handleAddToCart = async (product) => {
+  const handleAddToCart = async (product, { openCart = false } = {}) => {
+    const thumb =
+      product.images?.find((img) => img.is_primary && img.image_url)?.image_url ||
+      product.images?.find((img) => img.angle_type === "FRONT" && img.image_url)?.image_url ||
+      product.images?.find((img) => img.image_url)?.image_url ||
+      null;
+
     if (isAuthenticated && product.isLive) {
       try {
         await cartApi.addItem(product.id, 1);
         await refreshCart();
-        showToast(`"${product.title}" কার্টে যোগ হয়েছে!`, "success");
+        if (openCart) {
+          navigate("cart");
+        } else {
+          showToast(tr(`"${product.title}" কার্টে যোগ হয়েছে!`, `"${product.title}" added to cart!`), "success");
+        }
       } catch (err) {
         showToast(err.message, "info");
       }
@@ -206,7 +356,7 @@ function ShareBondhonApp({ showToast, toasts }) {
       const next = existing
         ? prev.map((i) =>
             (i.productId || i.id) === product.id
-              ? { ...i, quantity: Math.min(i.quantity + 1, Math.max(1, product.stock)) }
+              ? { ...i, quantity: Math.min(i.quantity + 1, Math.max(1, product.stock)), imageUrl: i.imageUrl || thumb }
               : i
           )
         : [
@@ -219,12 +369,21 @@ function ShareBondhonApp({ showToast, toasts }) {
               price: product.price,
               quantity: 1,
               maxStock: product.stock,
+              imageUrl: thumb,
             },
           ];
       localStorage.setItem(GUEST_CART_KEY, JSON.stringify(next));
       return next;
     });
-    showToast(`"${product.title}" কার্টে যোগ হয়েছে!`, "success");
+    if (openCart) {
+      navigate("cart");
+    } else {
+      showToast(tr(`"${product.title}" কার্টে যোগ হয়েছে!`, `"${product.title}" added to cart!`), "success");
+    }
+  };
+
+  const handleBuyNow = async (product) => {
+    await handleAddToCart(product, { openCart: true });
   };
 
   const handleUpdateQty = async (itemId, nextQty) => {
@@ -253,7 +412,7 @@ function ShareBondhonApp({ showToast, toasts }) {
       try {
         await cartApi.removeItem(itemId);
         await refreshCart();
-        showToast("পণ্যটি কার্ট থেকে সরানো হয়েছে।", "info");
+        showToast(tr("পণ্যটি কার্ট থেকে সরানো হয়েছে।", "Item removed from cart."), "info");
       } catch (err) {
         showToast(err.message, "info");
       }
@@ -264,7 +423,7 @@ function ShareBondhonApp({ showToast, toasts }) {
       localStorage.setItem(GUEST_CART_KEY, JSON.stringify(next));
       return next;
     });
-    showToast("পণ্যটি কার্ট থেকে সরানো হয়েছে।", "info");
+    showToast(tr("পণ্যটি কার্ট থেকে সরানো হয়েছে।", "Item removed from cart."), "info");
   };
 
   const handleAddToWishlist = async (product) => {
@@ -274,20 +433,23 @@ function ShareBondhonApp({ showToast, toasts }) {
     }
     try {
       await wishlistApi.addItem(product.id);
-      showToast(`"${product.title}" উইশলিস্টে যোগ হয়েছে!`, "success");
+      showToast(tr(`"${product.title}" উইশলিস্টে যোগ হয়েছে!`, `"${product.title}" added to wishlist!`), "success");
     } catch (err) {
       showToast(err.message, "info");
     }
   };
 
-  const handleConfirmOrder = async (addressId) => {
+  const handleConfirmOrder = async (addressId, shippingZone = "INSIDE_DHAKA") => {
     try {
-      const order = await ordersApi.checkout(addressId, String(ENV.DEFAULT_SHIPPING_FEE));
+      const order = await ordersApi.checkout(addressId, shippingZone);
       await refreshCart();
       await loadProducts();
       setIsCartOpen(false);
-      showToast(`অর্ডার সফল! নম্বর: ${order.order_number}`, "success");
-      setActiveView("account");
+      showToast(
+        tr(`অর্ডার সফল! নম্বর: ${order.order_number}`, `Order placed! Number: ${order.order_number}`),
+        "success"
+      );
+      navigate("account");
     } catch (err) {
       showToast(err.message, "info");
     }
@@ -298,6 +460,8 @@ function ShareBondhonApp({ showToast, toasts }) {
     if (view !== "manager") {
       setManagerProductId(null);
       setManagerSellerId(null);
+      setManagerUserId(null);
+      setManagerPaymentId(null);
     }
     if (view !== "product") setSelectedProductId(null);
     if (view === "store") {
@@ -311,12 +475,64 @@ function ShareBondhonApp({ showToast, toasts }) {
 
   const scrollToCatalog = (categoryKey = null) => {
     const nextCat = categoryKey || activeCategory || "ALL";
+    setShowHeroBanner(false);
     setActiveCategory(nextCat);
     setActiveView("store");
     pushRoute(buildPath("store", { category: nextCat }));
-    setTimeout(() => {
-      document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
-    }, 60);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleLogoClick = () => {
+    setShowHeroBanner(true);
+    setActiveCategory("ALL");
+    setActiveView("store");
+    pushRoute(buildPath("store", { category: "ALL" }));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleStoreClick = () => {
+    setShowHeroBanner(false);
+    setActiveCategory("ALL");
+    setActiveView("store");
+    pushRoute(buildPath("store", { category: "ALL" }));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleOpenOfferBanner = (banner) => {
+    if (!banner) return;
+    const tType = (banner.target_type || "").toUpperCase();
+    const val = (banner.target_value || "").trim();
+    if (tType === "CATEGORY") {
+      scrollToCatalog(val || "ALL");
+      return;
+    }
+    if (tType === "PRODUCT" && val) {
+      setSelectedProduct(null);
+      setSelectedProductId(val);
+      setActiveView("product");
+      pushRoute(buildPath("product", { productId: val }));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    if (tType === "DONATION") {
+      navigate("donation");
+      return;
+    }
+    if (tType === "HELP") {
+      openHelpSection(val || "auto");
+      return;
+    }
+    if (tType === "CUSTOM_URL" && val) {
+      if (val.startsWith("/")) {
+        const route = parseRoute(val, "");
+        setActiveView(route.view);
+        if (route.category) setActiveCategory(route.category);
+        pushRoute(val);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        window.open(val, "_blank", "noopener,noreferrer");
+      }
+    }
   };
 
   return (
@@ -328,8 +544,10 @@ function ShareBondhonApp({ showToast, toasts }) {
         activeCategory={activeCategory}
         onSelectCategory={scrollToCatalog}
         onNavigate={navigate}
+        onLogoClick={handleLogoClick}
+        onStoreClick={handleStoreClick}
         cartCount={totalCartItems}
-        onOpenCart={() => setIsCartOpen(true)}
+        onOpenCart={() => navigate("cart")}
         user={user}
         isSeller={isSeller}
         isManagerOrAdmin={isManagerOrAdmin}
@@ -338,7 +556,7 @@ function ShareBondhonApp({ showToast, toasts }) {
         onLogout={async () => {
           await logout();
           setActiveView("store");
-          showToast("সফলভাবে লগআউট হয়েছেন।", "info");
+          showToast(tr("সফলভাবে লগআউট হয়েছেন।", "Logged out successfully."), "info");
         }}
       />
 
@@ -346,8 +564,15 @@ function ShareBondhonApp({ showToast, toasts }) {
         {activeView === "auth" && (
           <AuthPage
             initialScreen={authScreen}
-            onSuccess={() => navigate("store")}
-            onBackToStore={() => navigate("store")}
+            onSuccess={navigateAfterAuth}
+            onBackToStore={() => {
+              try {
+                sessionStorage.removeItem(AUTH_RETURN_KEY);
+              } catch {
+                // ignore
+              }
+              navigate("store");
+            }}
             onNotify={showToast}
           />
         )}
@@ -361,18 +586,51 @@ function ShareBondhonApp({ showToast, toasts }) {
           <ManagerDashboard
             initialProductId={managerProductId}
             initialSellerId={managerSellerId}
+            initialUserId={managerUserId}
+            initialPaymentId={managerPaymentId}
             onProductRouteChange={(pid) => {
               setManagerProductId(pid);
               setManagerSellerId(null);
+              setManagerUserId(null);
+              setManagerPaymentId(null);
               pushRoute(buildPath("manager", { productId: pid }));
             }}
             onSellerRouteChange={(sid) => {
               setManagerSellerId(sid);
               setManagerProductId(null);
+              setManagerUserId(null);
+              setManagerPaymentId(null);
               pushRoute(buildPath("manager", { sellerId: sid }));
+            }}
+            onUserRouteChange={(uid) => {
+              setManagerUserId(uid);
+              setManagerProductId(null);
+              setManagerSellerId(null);
+              setManagerPaymentId(null);
+              pushRoute(buildPath("manager", { userId: uid }));
+            }}
+            onPaymentRouteChange={(payId) => {
+              setManagerPaymentId(payId);
+              setManagerProductId(null);
+              setManagerSellerId(null);
+              setManagerUserId(null);
+              pushRoute(buildPath("manager", { paymentId: payId }));
             }}
             onNotify={showToast}
             onNavigate={navigate}
+          />
+        )}
+        {activeView === "cart" && (
+          <CartPage
+            items={cart}
+            isAuthenticated={isAuthenticated}
+            onUpdateQty={handleUpdateQty}
+            onRemoveItem={handleRemoveItem}
+            onConfirmOrder={handleConfirmOrder}
+            onOpenLogin={() => openAuthPage("login")}
+            onGoToStore={() => navigate("store")}
+            onGoToAddresses={() => navigate("account")}
+            onNotify={showToast}
           />
         )}
         {activeView === "product" && selectedProductId && (
@@ -381,6 +639,7 @@ function ShareBondhonApp({ showToast, toasts }) {
             initialProduct={selectedProduct?.id === selectedProductId ? selectedProduct : null}
             onBack={() => navigate("store")}
             onAddToCart={handleAddToCart}
+            onBuyNow={handleBuyNow}
             onAddToWishlist={handleAddToWishlist}
             onOpenLogin={() => openAuthPage("login")}
             onNotify={showToast}
@@ -391,6 +650,7 @@ function ShareBondhonApp({ showToast, toasts }) {
         )}
         {activeView === "help" && (
           <HelpPage
+            initialSection={helpSection}
             onNavigate={navigate}
             onOpenTracking={() => setIsTrackingOpen(true)}
           />
@@ -398,43 +658,16 @@ function ShareBondhonApp({ showToast, toasts }) {
 
         {activeView === "store" && (
           <>
-            <HeroBanner
-              onStartShopping={() => scrollToCatalog("ALL")}
-              onExploreMedicine={() => scrollToCatalog("MEDICINE")}
-            />
+            {showHeroBanner && (
+              <HeroBanner
+                onStartShopping={() => scrollToCatalog("ALL")}
+                onExploreMedicine={() => scrollToCatalog("MEDICINE")}
+                onSelectCategory={(catKey) => scrollToCatalog(catKey)}
+                onDonate={() => navigate("donation")}
+              />
+            )}
 
-            <section className="trust-strip">
-              <div className="container trust-grid">
-                <div className="trust-item">
-                  <span className="trust-icon"><ShieldCheck size={20} /></span>
-                  <div>
-                    <div className="trust-title">{t.trust1Title}</div>
-                    <div className="trust-desc">{t.trust1Desc}</div>
-                  </div>
-                </div>
-                <div className="trust-item">
-                  <span className="trust-icon"><BadgeCheck size={20} /></span>
-                  <div>
-                    <div className="trust-title">{t.trust2Title}</div>
-                    <div className="trust-desc">{t.trust2Desc}</div>
-                  </div>
-                </div>
-                <div className="trust-item">
-                  <span className="trust-icon"><CreditCard size={20} /></span>
-                  <div>
-                    <div className="trust-title">{t.trust3Title}</div>
-                    <div className="trust-desc">{t.trust3Desc}</div>
-                  </div>
-                </div>
-                <div className="trust-item">
-                  <span className="trust-icon"><Truck size={20} /></span>
-                  <div>
-                    <div className="trust-title">{t.trust4Title}</div>
-                    <div className="trust-desc">{t.trust4Desc}</div>
-                  </div>
-                </div>
-              </div>
-            </section>
+            <OfferBannerStrip onOpenOffer={handleOpenOfferBanner} />
 
             <section className="catalog-section" id="catalog-section">
               <div className="container">
@@ -442,7 +675,16 @@ function ShareBondhonApp({ showToast, toasts }) {
                   <div>
                     <h2 className="section-title">{t.popularTitle}</h2>
                     <p className="section-subtitle numeric">
-                      {t.totalFoundPrefix} {fmtDigits(filteredProducts.length)} {t.totalFoundSuffix}
+                      {t.totalFoundPrefix} {fmtDigits(totalProductCount)} {t.totalFoundSuffix}
+                      {filteredProducts.length > 0 && filteredProducts.length < totalProductCount && (
+                        <span>
+                          {" · "}
+                          {tr(
+                            `দেখানো হচ্ছে ${fmtDigits(filteredProducts.length)}টি`,
+                            `Showing ${filteredProducts.length}`
+                          )}
+                        </span>
+                      )}
                     </p>
                   </div>
 
@@ -491,32 +733,82 @@ function ShareBondhonApp({ showToast, toasts }) {
                     <p>{t.noProductsDesc}</p>
                   </div>
                 ) : (
-                  <div className="product-grid">
-                    {filteredProducts.map((product) => (
-                      <ProductCard
-                        key={product.id}
-                        product={product}
-                        onAddToCart={handleAddToCart}
-                        onOpenDetails={openProductPage}
-                      />
-                    ))}
-                  </div>
+                  <>
+                    <div className="product-grid">
+                      {filteredProducts.map((product) => (
+                        <ProductCard
+                          key={product.id}
+                          product={product}
+                          onAddToCart={handleAddToCart}
+                          onBuyNow={handleBuyNow}
+                          onOpenDetails={openProductPage}
+                        />
+                      ))}
+                    </div>
+
+                    <div
+                      ref={loadMoreSentinelRef}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 10,
+                        marginTop: 28,
+                        minHeight: 36,
+                      }}
+                    >
+                      {loadingMore && (
+                        <span style={{ fontSize: "0.9rem", color: "var(--color-text-muted)", fontWeight: 600 }}>
+                          {tr("আরো পণ্য লোড হচ্ছে...", "Loading more products...")}
+                        </span>
+                      )}
+                      {!loadingMore && hasMoreProducts && (
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          onClick={handleLoadMoreProducts}
+                        >
+                          {tr(
+                            `আরো পণ্য লোড করুন (${fmtDigits(filteredProducts.length)} / ${fmtDigits(totalProductCount)})`,
+                            `Load More Products (${filteredProducts.length} / ${totalProductCount})`
+                          )}
+                        </button>
+                      )}
+                      {!hasMoreProducts && filteredProducts.length > 0 && (
+                        <span style={{ fontSize: "0.82rem", color: "var(--color-text-subtle)" }}>
+                          {tr(
+                            `সব ${fmtDigits(totalProductCount)}টি পণ্য দেখানো হয়েছে`,
+                            `All ${totalProductCount} product(s) shown`
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
             </section>
-
-            <MissionSection />
           </>
         )}
       </main>
 
-      <Footer
-        onSelectCategory={scrollToCatalog}
-        onOpenTracking={() => setIsTrackingOpen(true)}
-        onOpenSignup={() => openAuthPage("choose_role")}
-        onNavigate={navigate}
+      {activeView !== "store" && (
+        <Footer
+          onSelectCategory={scrollToCatalog}
+          onOpenTracking={() => setIsTrackingOpen(true)}
+          onOpenSignup={() => openAuthPage("choose_role")}
+          onNavigate={navigate}
+          isAuthenticated={isAuthenticated}
+          dataSource={dataSource}
+        />
+      )}
+
+      <HelpRail
         isAuthenticated={isAuthenticated}
-        dataSource={dataSource}
+        isSeller={isSeller}
+        isManagerOrAdmin={isManagerOrAdmin}
+        onNavigate={navigate}
+        onOpenTracking={() => setIsTrackingOpen(true)}
+        onOpenHelpSection={openHelpSection}
       />
 
       <CartDrawer
@@ -541,7 +833,7 @@ function ShareBondhonApp({ showToast, toasts }) {
         cartCount={totalCartItems}
         isAuthenticated={isAuthenticated}
         onNavigate={navigate}
-        onOpenCart={() => setIsCartOpen(true)}
+        onOpenCart={() => navigate("cart")}
         onOpenLogin={() => openAuthPage("login")}
       />
 

@@ -1,9 +1,54 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
 from core.models import UUIDModel
+
+
+class ShippingRate(UUIDModel):
+    """Manager-configurable delivery charges per zone (Inside / Outside Dhaka)."""
+
+    class Zone(models.TextChoices):
+        INSIDE_DHAKA = "INSIDE_DHAKA", "Inside Dhaka"
+        OUTSIDE_DHAKA = "OUTSIDE_DHAKA", "Outside Dhaka"
+
+    zone = models.CharField(max_length=30, choices=Zone.choices, unique=True)
+    label_en = models.CharField(max_length=80)
+    label_bn = models.CharField(max_length=80)
+    charge = models.DecimalField(max_digits=10, decimal_places=2)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="updated_shipping_rates",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "shipping_rates"
+        ordering = ["charge"]
+        constraints = [
+            models.CheckConstraint(condition=Q(charge__gte=0), name="chk_shipping_rate_nn"),
+        ]
+
+    @classmethod
+    def ensure_defaults(cls):
+        defaults = [
+            (cls.Zone.INSIDE_DHAKA, "Inside Dhaka", "ঢাকার ভেতরে", Decimal("80.00")),
+            (cls.Zone.OUTSIDE_DHAKA, "Outside Dhaka", "ঢাকার বাইরে", Decimal("120.00")),
+        ]
+        for zone, label_en, label_bn, charge in defaults:
+            cls.objects.get_or_create(
+                zone=zone,
+                defaults={"label_en": label_en, "label_bn": label_bn, "charge": charge},
+            )
+        return cls.objects.all()
+
+    def __str__(self):
+        return f"{self.label_en}: {self.charge} BDT"
 
 
 class CourierService(UUIDModel):

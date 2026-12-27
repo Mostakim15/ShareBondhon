@@ -17,7 +17,9 @@ export default function CartDrawer({
   onOpenLogin,
   onGoToAddresses,
 }) {
-  const { t, fmtDigits, fmtMoney } = useLang();
+  const { lang, t, fmtDigits, fmtMoney } = useLang();
+  const isBn = lang === "bn";
+  const tr = (bn, en) => (isBn ? bn : en);
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -66,7 +68,7 @@ export default function CartDrawer({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="শপিং কার্ট"
+      aria-label={tr("শপিং কার্ট", "Shopping Cart")}
     >
       <aside className="cart-drawer">
         <div className="drawer-header">
@@ -74,7 +76,7 @@ export default function CartDrawer({
             <ShoppingBag size={20} />
             <span>{t.yourCart} ({fmtDigits(items.length)})</span>
           </h2>
-          <button type="button" className="close-btn" onClick={onClose} aria-label="কার্ট বন্ধ করুন">
+          <button type="button" className="close-btn" onClick={onClose} aria-label={tr("কার্ট বন্ধ করুন", "Close cart")}>
             <X size={18} />
           </button>
         </div>
@@ -98,7 +100,7 @@ export default function CartDrawer({
                     type="button"
                     className="remove-item-btn"
                     onClick={() => onRemoveItem(item.id)}
-                    title="বাদ দিন"
+                    title={tr("বাদ দিন", "Remove item")}
                   >
                     <Trash2 size={16} />
                   </button>

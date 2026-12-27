@@ -7,11 +7,19 @@ from django.db import transaction
 
 from apps.addresses.models import Address
 from apps.cart.models import Cart
-from apps.commissions.services import record_item_commission
+from apps.commissions.services import (
+    record_item_commission,
+    reverse_seller_order_commissions,
+    settle_seller_order_commissions,
+)
 from apps.inventory.services import consume_order_reservations, release_order_reservations, reserve_stock
 from apps.notifications.services import create_notification
 from apps.orders.models import Order, OrderItem, OrderStatusHistory, SellerOrder
-from apps.wallets.services import credit_pending_earning
+from apps.wallets.services import (
+    credit_pending_earning,
+    release_earning_to_available,
+    reverse_pending_earning,
+)
 from core.exceptions import DomainError, InvalidStateTransitionError
 from core.utils import generate_reference_number
 
@@ -142,7 +150,17 @@ def cancel_order(*, order: Order, actor_user, reason: str = "") -> Order:
     old_status = order.order_status
     order.order_status = Order.OrderStatus.CANCELLED
     order.save(update_fields=["order_status", "updated_at"])
-    order.seller_orders.update(status=Order.OrderStatus.CANCELLED)
+
+    # Reverse pending seller earnings and pending commissions for every un-cancelled sub-order
+    for so in order.seller_orders.select_related("seller").exclude(status=Order.OrderStatus.CANCELLED):
+        so.status = Order.OrderStatus.CANCELLED
+        so.save(update_fields=["status"])
+        reverse_seller_order_commissions(so)
+        reverse_pending_earning(
+            seller=so.seller,
+            amount=so.seller_earning,
+            reference_id=so.id,
+        )
 
     release_order_reservations(order_id=order.id, actor=actor_user)
 
@@ -161,7 +179,19 @@ def mark_order_delivered(*, order: Order, actor_user) -> Order:
     old_status = order.order_status
     order.order_status = Order.OrderStatus.DELIVERED
     order.save(update_fields=["order_status", "updated_at"])
-    order.seller_orders.update(status=Order.OrderStatus.DELIVERED)
+
+    for so in order.seller_orders.select_related("seller").exclude(
+        status__in=(Order.OrderStatus.DELIVERED, Order.OrderStatus.CANCELLED)
+    ):
+        so.status = Order.OrderStatus.DELIVERED
+        so.save(update_fields=["status"])
+        settle_seller_order_commissions(so)
+        release_earning_to_available(
+            seller=so.seller,
+            amount=so.seller_earning,
+            reference_id=so.id,
+        )
+
     consume_order_reservations(order_id=order.id, actor=actor_user)
     OrderStatusHistory.objects.create(
         order=order,

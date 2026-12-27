@@ -1,25 +1,30 @@
 import { useState } from "react";
-import { ArrowLeft, Check, Eye, X } from "lucide-react";
+import { ArrowLeft, Check, Eye, Trash2, X } from "lucide-react";
+import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
 import ProductCard from "../components/ProductCard";
 import ProductModal from "../components/ProductModal";
+import { useLang } from "../context/LanguageContext";
 import { normalizeProduct } from "../services/api";
 import { productsApi } from "../services/endpoints";
-import { formatBDT } from "../utils/format";
 
-// ম্যানেজারের জন্য ডেডিকেটেড ফুল প্রোডাক্ট রিভিউ পেজ:
-// উপরে সংক্ষিপ্ত হেডার + প্রিভিউ -> পূর্ণ বিবরণ -> ৪ দিকের ছবি নির্বাচন -> শেষে মন্তব্য ও সিদ্ধান্ত
+// ম্যানেজারের জন্য ডেডিকেটেড ফুল প্রোডাক্ট রিভিউ পেজ
 export default function ManagerProductReviewPage({
   product,
   onBack,
   onDone,
   onNotify,
 }) {
+  const { lang, fmtDigits, fmtMoney } = useLang();
+  const isBn = lang === "bn";
+  const tr = (bn, en) => (isBn ? bn : en);
+
   const imgs = product.images || [];
   const [selectedIds, setSelectedIds] = useState(() => imgs.map((img) => img.id));
   const [remarks, setRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const toggleImg = (id) => {
     setSelectedIds((prev) =>
@@ -29,11 +34,23 @@ export default function ManagerProductReviewPage({
 
   const handleDecision = async (action) => {
     if (action === "reject" && !remarks.trim()) {
-      onNotify("পণ্য বাতিল করার জন্য নিচে অবশ্যই কারণ লিখুন।", "info");
+      onNotify(
+        tr(
+          "পণ্য বাতিল করার জন্য নিচে অবশ্যই কারণ লিখুন।",
+          "Please write a rejection reason below before rejecting."
+        ),
+        "info"
+      );
       return;
     }
     if (action === "approve" && imgs.length > 0 && selectedIds.length === 0) {
-      onNotify("প্রকাশ করার আগে কমপক্ষে ১টি ছবি সিলেক্ট করুন।", "info");
+      onNotify(
+        tr(
+          "প্রকাশ করার আগে কমপক্ষে ১টি ছবি সিলেক্ট করুন।",
+          "Select at least 1 image before publishing."
+        ),
+        "info"
+      );
       return;
     }
     setSubmitting(true);
@@ -44,10 +61,22 @@ export default function ManagerProductReviewPage({
           remarks.trim() || "Approved after quality review.",
           imgs.length > 0 ? selectedIds : undefined
         );
-        onNotify("পণ্য সফলভাবে মার্কেটপ্লেসে প্রকাশিত হয়েছে!", "success");
+        onNotify(
+          tr(
+            "পণ্য সফলভাবে মার্কেটপ্লেসে প্রকাশিত হয়েছে!",
+            "Product published to the marketplace!"
+          ),
+          "success"
+        );
       } else {
         await productsApi.reject(product.id, remarks.trim());
-        onNotify("পণ্য প্রত্যাখ্যাত হয়েছে ও বিক্রেতাকে জানানো হয়েছে।", "info");
+        onNotify(
+          tr(
+            "পণ্য প্রত্যাখ্যাত হয়েছে ও বিক্রেতাকে জানানো হয়েছে।",
+            "Product rejected and seller notified."
+          ),
+          "info"
+        );
       }
       await onDone();
     } catch (err) {
@@ -70,7 +99,7 @@ export default function ManagerProductReviewPage({
       <div className="container" style={{ maxWidth: 960 }}>
         <button type="button" className="auth-back-btn" onClick={onBack} style={{ marginBottom: 14 }}>
           <ArrowLeft size={16} />
-          <span>পেন্ডিং তালিকায় ফিরুন</span>
+          <span>{tr("পেন্ডিং তালিকায় ফিরুন", "Back to Pending List")}</span>
         </button>
 
         {/* শীর্ষ সারসংক্ষেপ */}
@@ -80,7 +109,7 @@ export default function ManagerProductReviewPage({
               <span className={`status-pill ${product.status.toLowerCase()}`}>{product.status}</span>
               <h1 className="panel-title" style={{ marginTop: 8 }}>{product.title}</h1>
               <p style={{ color: "var(--color-text-muted)", fontSize: "0.92rem" }}>
-                বিক্রেতা: <strong>{product.shop_name}</strong> · {product.category_name} / {product.subcategory_name}
+                {tr("বিক্রেতা:", "Seller:")} <strong>{product.shop_name}</strong> · {product.category_name} / {product.subcategory_name}
               </p>
             </div>
             <button
@@ -92,44 +121,44 @@ export default function ManagerProductReviewPage({
               }}
             >
               <Eye size={15} />
-              <span>লাইভ প্রিভিউ (পোস্টের পর)</span>
+              <span>{tr("লাইভ প্রিভিউ (পোস্টের পর)", "Live Preview (After Publish)")}</span>
             </button>
           </div>
         </div>
 
         {/* সম্পূর্ণ বিবরণ ও ক্যাটাগরি-ভিত্তিক স্পেসিফিকেশন */}
         <div className="panel-card">
-          <h3>পণ্যের সম্পূর্ণ বিবরণ</h3>
+          <h3>{tr("পণ্যের সম্পূর্ণ বিবরণ", "Full Product Details")}</h3>
           <p style={{ color: "var(--color-text)", marginBottom: 14, lineHeight: 1.7 }}>
-            {product.description || "কোনো বিবরণ দেওয়া হয়নি।"}
+            {product.description || tr("কোনো বিবরণ দেওয়া হয়নি।", "No description provided.")}
           </p>
 
           <div className="detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
             <div className="detail-box">
-              <div className="detail-label">মূল্য</div>
-              <div className="detail-value numeric">{formatBDT(product.price)}</div>
+              <div className="detail-label">{tr("মূল্য", "Price")}</div>
+              <div className="detail-value numeric">{fmtMoney(product.price)}</div>
             </div>
             <div className="detail-box">
-              <div className="detail-label">স্টক</div>
-              <div className="detail-value numeric">{product.available_quantity ?? 0}</div>
+              <div className="detail-label">{tr("স্টক", "Stock")}</div>
+              <div className="detail-value numeric">{fmtDigits(product.available_quantity ?? 0)}</div>
             </div>
             <div className="detail-box">
-              <div className="detail-label">কন্ডিশন</div>
+              <div className="detail-label">{tr("কন্ডিশন", "Condition")}</div>
               <div className="detail-value">{product.condition}</div>
             </div>
             <div className="detail-box">
-              <div className="detail-label">ব্র্যান্ড</div>
+              <div className="detail-label">{tr("ব্র্যান্ড", "Brand")}</div>
               <div className="detail-value">{product.brand || "—"}</div>
             </div>
 
             {product.book_details && (
               <>
                 <div className="detail-box">
-                  <div className="detail-label">লেখক</div>
+                  <div className="detail-label">{tr("লেখক", "Author")}</div>
                   <div className="detail-value">{product.book_details.author || "—"}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">প্রকাশনী</div>
+                  <div className="detail-label">{tr("প্রকাশনী", "Publisher")}</div>
                   <div className="detail-value">{product.book_details.publisher || "—"}</div>
                 </div>
                 <div className="detail-box">
@@ -137,8 +166,8 @@ export default function ManagerProductReviewPage({
                   <div className="detail-value numeric">{product.book_details.isbn || "—"}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">পৃষ্ঠা</div>
-                  <div className="detail-value numeric">{product.book_details.pages || "—"}</div>
+                  <div className="detail-label">{tr("পৃষ্ঠা", "Pages")}</div>
+                  <div className="detail-value numeric">{fmtDigits(product.book_details.pages || "—")}</div>
                 </div>
               </>
             )}
@@ -146,25 +175,27 @@ export default function ManagerProductReviewPage({
             {product.medicine_details && (
               <>
                 <div className="detail-box">
-                  <div className="detail-label">জেনেরিক নাম</div>
+                  <div className="detail-label">{tr("জেনেরিক নাম", "Generic Name")}</div>
                   <div className="detail-value">{product.medicine_details.generic_name}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">প্রস্তুতকারক</div>
+                  <div className="detail-label">{tr("প্রস্তুতকারক", "Manufacturer")}</div>
                   <div className="detail-value">{product.medicine_details.manufacturer}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">ব্যাচ নম্বর</div>
+                  <div className="detail-label">{tr("ব্যাচ নম্বর", "Batch Number")}</div>
                   <div className="detail-value numeric">{product.medicine_details.batch_number}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">মেয়াদোত্তীর্ণ তারিখ</div>
-                  <div className="detail-value numeric">{product.medicine_details.expiry_date}</div>
+                  <div className="detail-label">{tr("মেয়াদোত্তীর্ণ তারিখ", "Expiry Date")}</div>
+                  <div className="detail-value numeric">{fmtDigits(product.medicine_details.expiry_date)}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">প্রেসক্রিপশন</div>
+                  <div className="detail-label">{tr("প্রেসক্রিপশন", "Prescription")}</div>
                   <div className="detail-value">
-                    {product.medicine_details.prescription_required ? "আবশ্যক" : "প্রয়োজন নেই"}
+                    {product.medicine_details.prescription_required
+                      ? tr("আবশ্যক", "Required")
+                      : tr("প্রয়োজন নেই", "Not Required")}
                   </div>
                 </div>
               </>
@@ -173,19 +204,19 @@ export default function ManagerProductReviewPage({
             {product.clothing_details && (
               <>
                 <div className="detail-box">
-                  <div className="detail-label">সাইজ</div>
+                  <div className="detail-label">{tr("সাইজ", "Size")}</div>
                   <div className="detail-value">{product.clothing_details.size || "—"}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">রঙ</div>
+                  <div className="detail-label">{tr("রঙ", "Color")}</div>
                   <div className="detail-value">{product.clothing_details.color || "—"}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">উপাদান</div>
+                  <div className="detail-label">{tr("উপাদান", "Material")}</div>
                   <div className="detail-value">{product.clothing_details.material || "—"}</div>
                 </div>
                 <div className="detail-box">
-                  <div className="detail-label">ধরণ</div>
+                  <div className="detail-label">{tr("ধরণ", "Gender / Type")}</div>
                   <div className="detail-value">{product.clothing_details.gender || "—"}</div>
                 </div>
               </>
@@ -197,15 +228,18 @@ export default function ManagerProductReviewPage({
         <div className="panel-card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             <h3 style={{ margin: 0 }}>
-              আপলোড করা ছবি ({selectedIds.length}/{imgs.length} সিলেক্টেড)
+              {tr(
+                `আপলোড করা ছবি (${fmtDigits(selectedIds.length)}/${fmtDigits(imgs.length)} সিলেক্টেড)`,
+                `Uploaded Photos (${selectedIds.length}/${imgs.length} selected)`
+              )}
             </h3>
             {imgs.length > 0 && (
               <div style={{ display: "flex", gap: 6 }}>
                 <button type="button" className="quick-role-btn" onClick={() => setSelectedIds(imgs.map((i) => i.id))}>
-                  সব সিলেক্ট
+                  {tr("সব সিলেক্ট", "Select All")}
                 </button>
                 <button type="button" className="quick-role-btn" onClick={() => setSelectedIds([])}>
-                  বাদ দিন
+                  {tr("বাদ দিন", "Clear All")}
                 </button>
               </div>
             )}
@@ -213,7 +247,10 @@ export default function ManagerProductReviewPage({
 
           {imgs.length === 0 ? (
             <p style={{ color: "var(--color-text-muted)", marginTop: 10 }}>
-              বিক্রেতা এই পণ্যে এখনো কোনো ছবি আপলোড করেননি।
+              {tr(
+                "বিক্রেতা এই পণ্যে এখনো কোনো ছবি আপলোড করেননি।",
+                "The seller has not uploaded any photos for this product yet."
+              )}
             </p>
           ) : (
             <div className="manager-img-grid" style={{ marginTop: 14 }}>
@@ -235,7 +272,7 @@ export default function ManagerProductReviewPage({
                     <div className="manager-img-meta">
                       <span>{img.angle_type}</span>
                       <span style={{ color: isSelected ? "#15803d" : "#64748b" }}>
-                        {isSelected ? "✓ Show" : "Hidden"}
+                        {isSelected ? tr("✓ দেখাবে", "✓ Show") : tr("লুকানো", "Hidden")}
                       </span>
                     </div>
                     {img.image_url && (
@@ -246,7 +283,7 @@ export default function ManagerProductReviewPage({
                         onClick={(e) => e.stopPropagation()}
                         style={{ fontSize: "0.74rem", color: "var(--color-primary)", textDecoration: "underline" }}
                       >
-                        বড় করে দেখুন
+                        {tr("বড় করে দেখুন", "View full size")}
                       </a>
                     )}
                   </div>
@@ -258,17 +295,25 @@ export default function ManagerProductReviewPage({
 
         {/* শেষ অংশ: মন্তব্য ও চূড়ান্ত সিদ্ধান্ত */}
         <div className="panel-card" style={{ borderColor: "var(--color-primary)", background: "var(--color-primary-tint)" }}>
-          <h3 style={{ color: "var(--color-primary-dark)" }}>মন্তব্য ও সিদ্ধান্ত</h3>
+          <h3 style={{ color: "var(--color-primary-dark)" }}>
+            {tr("মন্তব্য ও সিদ্ধান্ত", "Remarks & Decision")}
+          </h3>
           <div className="form-field">
             <label htmlFor="manager-review-remarks">
-              বিক্রেতার জন্য মন্তব্য / প্রত্যাখ্যানের কারণ (বাতিল করতে চাইলে আবশ্যক)
+              {tr(
+                "বিক্রেতার জন্য মন্তব্য / প্রত্যাখ্যানের কারণ (বাতিল করতে চাইলে আবশ্যক)",
+                "Remarks / rejection reason for seller (required when rejecting)"
+              )}
             </label>
             <textarea
               id="manager-review-remarks"
               rows={3}
               value={remarks}
               onChange={(e) => setRemarks(e.target.value)}
-              placeholder="যেমন: ছবির মান ভালো, মার্কেটপ্লেসে প্রকাশ করা হলো / বইয়ের শেষ পৃষ্ঠা ছেঁড়া, স্পষ্ট ছবি দিন..."
+              placeholder={tr(
+                "যেমন: ছবির মান ভালো, মার্কেটপ্লেসে প্রকাশ করা হলো / বইয়ের শেষ পৃষ্ঠা ছেঁড়া, স্পষ্ট ছবি দিন...",
+                "e.g. Photos are clear, approved for publishing / Last page is torn, please upload a clearer photo..."
+              )}
             />
           </div>
 
@@ -282,7 +327,13 @@ export default function ManagerProductReviewPage({
             >
               <Check size={16} />
               <span>
-                প্রকাশ করুন{imgs.length > 0 ? ` (${selectedIds.length}/${imgs.length} ছবি)` : ""}
+                {tr("প্রকাশ করুন", "Publish")}
+                {imgs.length > 0
+                  ? tr(
+                      ` (${fmtDigits(selectedIds.length)}/${fmtDigits(imgs.length)} ছবি)`,
+                      ` (${selectedIds.length}/${imgs.length} photos)`
+                    )
+                  : ""}
               </span>
             </button>
             <button
@@ -293,11 +344,50 @@ export default function ManagerProductReviewPage({
               onClick={() => handleDecision("reject")}
             >
               <X size={16} />
-              <span>বাতিল করুন</span>
+              <span>{tr("বাতিল করুন", "Reject")}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Danger Zone (GitHub-style Delete Confirmation) */}
+        <div className="panel-card" style={{ borderColor: "#fca5a5", background: "#fef2f2" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+            <div>
+              <h3 style={{ margin: 0, color: "#991b1b" }}>{tr("ডেঞ্জার জোন", "Danger Zone")}</h3>
+              <p style={{ fontSize: "0.84rem", color: "#7f1d1d", marginTop: 4 }}>
+                {tr(
+                  "পণ্যটি স্থায়ীভাবে মুছে ফেলুন (অর্ডারে যুক্ত থাকলে সুরক্ষার জন্য ব্লক করা হবে)।",
+                  "Permanently delete this product (blocked safely if referenced in orders)."
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn-danger"
+              style={{ height: 40, padding: "0 16px", display: "inline-flex", alignItems: "center", gap: 6 }}
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 size={15} /> {tr("পণ্য মুছুন", "Delete Product")}
             </button>
           </div>
         </div>
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={deleteOpen}
+        title={tr("পণ্যটি মুছে ফেলবেন?", "Delete Product?")}
+        itemLabel={`${product.title} (${product.shop_name})`}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={async () => {
+          try {
+            await productsApi.manageDelete(product.id);
+            onNotify(tr("পণ্য স্থায়ীভাবে মুছে ফেলা হয়েছে।", "Product deleted permanently."), "success");
+            await onDone();
+          } catch (err) {
+            onNotify(err.message, "info");
+          }
+        }}
+      />
 
       {/* লাইভ মার্কেটপ্লেস প্রিভিউ */}
       {previewOpen &&
@@ -308,7 +398,7 @@ export default function ManagerProductReviewPage({
               setPreviewModalOpen(false);
               setPreviewOpen(false);
             }}
-            onAddToCart={() => onNotify("এটি শুধুমাত্র প্রিভিউ।", "info")}
+            onAddToCart={() => onNotify(tr("এটি শুধুমাত্র প্রিভিউ।", "Preview mode only."), "info")}
           />
         ) : (
           <div
@@ -323,10 +413,13 @@ export default function ManagerProductReviewPage({
               <div className="modal-header">
                 <div>
                   <h2 className="display-font" style={{ fontSize: "1.3rem", color: "var(--color-primary)" }}>
-                    মার্কেটপ্লেস কার্ড প্রিভিউ
+                    {tr("মার্কেটপ্লেস কার্ড প্রিভিউ", "Marketplace Card Preview")}
                   </h2>
                   <p style={{ fontSize: "0.82rem", color: "var(--color-text-muted)" }}>
-                    সিলেক্ট করা {selectedIds.length}টি ছবি নিয়ে ক্রেতাদের কাছে এভাবে দেখাবে
+                    {tr(
+                      `সিলেক্ট করা ${fmtDigits(selectedIds.length)}টি ছবি নিয়ে ক্রেতাদের কাছে এভাবে দেখাবে`,
+                      `How buyers will see this product with ${selectedIds.length} selected photo(s)`
+                    )}
                   </p>
                 </div>
                 <button type="button" className="close-btn" onClick={() => setPreviewOpen(false)}>
@@ -335,7 +428,7 @@ export default function ManagerProductReviewPage({
               </div>
               <ProductCard
                 product={previewNormalized}
-                onAddToCart={() => onNotify("এটি শুধুমাত্র প্রিভিউ।", "info")}
+                onAddToCart={() => onNotify(tr("এটি শুধুমাত্র প্রিভিউ।", "Preview mode only."), "info")}
                 onOpenDetails={() => setPreviewModalOpen(true)}
               />
               <button
@@ -344,7 +437,7 @@ export default function ManagerProductReviewPage({
                 style={{ width: "100%", marginTop: 14 }}
                 onClick={() => setPreviewModalOpen(true)}
               >
-                বিস্তারিত পেজ প্রিভিউ দেখুন →
+                {tr("বিস্তারিত পেজ প্রিভিউ দেখুন →", "Preview Full Details Modal →")}
               </button>
             </div>
           </div>

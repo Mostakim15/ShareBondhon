@@ -12,4 +12,5 @@ export const ENV = {
   DEFAULT_SHIPPING_FEE: Number(import.meta.env.VITE_DEFAULT_SHIPPING_FEE ?? 60),
   ENABLE_DEMO_FALLBACK:
     String(import.meta.env.VITE_ENABLE_DEMO_FALLBACK || "false").toLowerCase() === "true",
+  GOOGLE_CLIENT_ID: import.meta.env.VITE_GOOGLE_CLIENT_ID || "",
 };

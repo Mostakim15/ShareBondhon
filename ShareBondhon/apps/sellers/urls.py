@@ -2,6 +2,7 @@ from django.urls import path
 
 from apps.sellers.views import (
     ManagerApproveSellerView,
+    ManagerDeleteSellerView,
     ManagerRejectSellerView,
     ManagerSellerDetailView,
     ManagerSellerListView,
@@ -9,6 +10,7 @@ from apps.sellers.views import (
     ManagerSuspendSellerView,
     ManagerWarnSellerView,
     SellerApplyView,
+    SellerAvatarUploadView,
     SellerDocumentListCreateView,
     SellerMeView,
     SellerMyHistoryView,
@@ -21,6 +23,7 @@ app_name = "sellers"
 urlpatterns = [
     path("apply/", SellerApplyView.as_view(), name="apply"),
     path("me/", SellerMeView.as_view(), name="me"),
+    path("me/avatar/", SellerAvatarUploadView.as_view(), name="me-avatar"),
     path("documents/", SellerDocumentListCreateView.as_view(), name="documents"),
     path("verifications/", SellerVerificationListCreateView.as_view(), name="verifications"),
     path("history/", SellerMyHistoryView.as_view(), name="history"),
@@ -30,6 +33,7 @@ urlpatterns = [
     path("manage/<uuid:pk>/approve/", ManagerApproveSellerView.as_view(), name="manage-approve"),
     path("manage/<uuid:pk>/reject/", ManagerRejectSellerView.as_view(), name="manage-reject"),
     path("manage/<uuid:pk>/suspend/", ManagerSuspendSellerView.as_view(), name="manage-suspend"),
+    path("manage/<uuid:pk>/delete/", ManagerDeleteSellerView.as_view(), name="manage-delete"),
     path("manage/<uuid:pk>/warn/", ManagerWarnSellerView.as_view(), name="manage-warn"),
     path("manage/<uuid:pk>/warnings/", ManagerSellerWarningListView.as_view(), name="manage-warnings"),
 ]

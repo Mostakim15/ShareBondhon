@@ -171,6 +171,75 @@
     line-height: 1.25;
   }
 
+  .hero-video-card {
+    grid-template-columns: 1fr;
+    padding: 20px 14px 14px;
+    gap: 14px;
+  }
+
+  .hero-quick-grid {
+    gap: 8px;
+  }
+
+  .hero-cat-tile {
+    padding: 10px 10px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+
+  .hero-cat-icon-wrap {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .hero-cat-title {
+    font-size: 0.84rem;
+  }
+
+  .hero-cat-sub {
+    font-size: 0.66rem;
+  }
+
+  .hero-donate-tile {
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .hero-donate-icon-wrap {
+    width: 36px;
+    height: 36px;
+  }
+
+  .hero-donate-text strong {
+    font-size: 0.86rem;
+  }
+
+  .hero-donate-text span {
+    font-size: 0.68rem;
+  }
+
+  .hero-stats-ribbon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding-top: 12px;
+  }
+
+  .hero-mini-stat {
+    padding: 5px 8px;
+    flex-direction: column;
+    gap: 1px;
+    align-items: flex-start;
+  }
+
+  .hero-mini-stat strong {
+    font-size: 0.92rem;
+  }
+
+  .hero-mini-stat span {
+    font-size: 0.62rem;
+  }
+
   /* ---------- ২x২ ট্রাস্ট স্ট্রিপ ---------- */
   .trust-strip {
     padding: 6px 0 4px;
@@ -257,7 +326,8 @@
   }
 
   .product-media {
-    height: 138px;
+    aspect-ratio: 1 / 1;
+    height: auto;
   }
 
   .product-visual-badge {
@@ -325,10 +395,16 @@
     font-size: 0.72rem;
   }
 
-  .add-to-cart-btn {
+  .product-card-actions {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
+  .add-to-cart-btn,
+  .buy-now-card-btn {
     width: 100%;
-    height: 34px;
-    font-size: 0.78rem;
+    height: 32px;
+    font-size: 0.76rem;
     border-radius: 8px;
     padding: 0 8px;
   }

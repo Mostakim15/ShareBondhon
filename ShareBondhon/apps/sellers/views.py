@@ -1,4 +1,6 @@
-from django.db.models import Count, Q
+from decimal import Decimal
+
+from django.db.models import Count, ProtectedError, Q, Sum
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
 from rest_framework.response import Response
@@ -48,7 +50,7 @@ class SellerMeView(APIView):
 
     @extend_schema(tags=["Sellers"], summary="Get my seller profile", responses={200: SellerProfileSerializer})
     def get(self, request):
-        return Response(SellerProfileSerializer(request.user.seller_profile).data)
+        return Response(SellerProfileSerializer(request.user.seller_profile, context={"request": request}).data)
 
     @extend_schema(
         tags=["Sellers"],
@@ -58,7 +60,9 @@ class SellerMeView(APIView):
     )
     def patch(self, request):
         seller = request.user.seller_profile
-        serializer = SellerProfileSerializer(seller, data=request.data, partial=True)
+        serializer = SellerProfileSerializer(
+            seller, data=request.data, partial=True, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         business_address = serializer.validated_data.get("business_address")
         if business_address and business_address.user_id != request.user.id:
@@ -68,6 +72,65 @@ class SellerMeView(APIView):
             )
         serializer.save()
         return Response(serializer.data)
+
+
+MAX_AVATAR_BYTES = 4 * 1024 * 1024  # 4 MB
+ALLOWED_AVATAR_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _detect_image_type(head: bytes) -> bool:
+    if head.startswith(b"\xff\xd8\xff"):
+        return True  # JPEG
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return True  # PNG
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return True  # WEBP
+    return False
+
+
+class SellerAvatarUploadView(APIView):
+    """Upload or replace the seller's profile / shop photo (JPG/PNG/WEBP, max 4 MB)."""
+
+    permission_classes = [IsSeller]
+
+    @extend_schema(tags=["Sellers"], summary="Upload seller profile / shop avatar")
+    def post(self, request):
+        import os
+
+        upload = request.FILES.get("profile_image") or request.FILES.get("image") or request.FILES.get("file")
+        if not upload:
+            return Response(
+                {"profile_image": "Please select an image file."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if upload.size > MAX_AVATAR_BYTES:
+            return Response(
+                {"profile_image": "Image size must be 4 MB or less."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ext = os.path.splitext(upload.name or "")[1].lower()
+        if ext not in ALLOWED_AVATAR_EXTS:
+            return Response(
+                {"profile_image": "Only JPG, PNG, or WEBP images are allowed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        head = upload.read(16)
+        upload.seek(0)
+        if not _detect_image_type(head):
+            return Response(
+                {"profile_image": "File content is not a valid JPG, PNG, or WEBP image."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        seller = request.user.seller_profile
+        if seller.profile_image:
+            seller.profile_image.delete(save=False)
+        seller.profile_image = upload
+        seller.save(update_fields=["profile_image"])
+        return Response(
+            SellerProfileSerializer(seller, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class SellerDocumentListCreateView(generics.ListCreateAPIView):
@@ -156,7 +219,7 @@ class ManagerSellerDetailView(APIView):
         if not seller:
             return Response({"detail": "Seller not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        data = SellerProfileSerializer(seller).data
+        data = SellerProfileSerializer(seller, context={"request": request}).data
         data["business_address_details"] = (
             seller.business_address.to_snapshot() if seller.business_address else None
         )
@@ -170,6 +233,60 @@ class ManagerSellerDetailView(APIView):
         data["warnings"] = SellerWarningSerializer(seller.warnings.all(), many=True).data
         data["product_count"] = seller.products.count()
         data["order_count"] = seller.seller_orders.count()
+        data["user_id"] = str(seller.user_id)
+
+        # Seller financial & payout details for manager inspection
+        wallet = getattr(seller, "wallet", None)
+        earnings_agg = seller.seller_orders.exclude(status="CANCELLED").aggregate(
+            gross_sales=Sum("subtotal"),
+            total_commission=Sum("commission_amount"),
+            total_earning=Sum("seller_earning"),
+        )
+        settled_agg = seller.seller_orders.filter(status="DELIVERED").aggregate(
+            settled_earning=Sum("seller_earning"),
+            settled_commission=Sum("commission_amount"),
+        )
+        pending_agg = seller.seller_orders.exclude(status__in=("DELIVERED", "CANCELLED")).aggregate(
+            pending_earning=Sum("seller_earning"),
+        )
+        data["wallet"] = {
+            "available_balance": str(wallet.available_balance if wallet else Decimal("0.00")),
+            "pending_balance": str(wallet.pending_balance if wallet else Decimal("0.00")),
+            "updated_at": wallet.updated_at if wallet else None,
+            "gross_sales": str(earnings_agg["gross_sales"] or Decimal("0.00")),
+            "total_commission": str(earnings_agg["total_commission"] or Decimal("0.00")),
+            "total_earning": str(earnings_agg["total_earning"] or Decimal("0.00")),
+            "settled_earning": str(settled_agg["settled_earning"] or Decimal("0.00")),
+            "settled_commission": str(settled_agg["settled_commission"] or Decimal("0.00")),
+            "pending_earning": str(pending_agg["pending_earning"] or Decimal("0.00")),
+        }
+        data["payouts"] = [
+            {
+                "id": str(po.id),
+                "payout_number": po.payout_number,
+                "amount": str(po.amount),
+                "payment_method": po.payment_method,
+                "account_reference": po.account_reference,
+                "status": po.status,
+                "processed_at": po.processed_at,
+                "created_at": po.created_at,
+            }
+            for po in seller.payouts.all()[:20]
+        ]
+        data["recent_orders"] = [
+            {
+                "id": str(so.id),
+                "order_id": str(so.order_id),
+                "order_number": so.order.order_number,
+                "order_status": so.status,
+                "payment_status": so.order.payment_status,
+                "subtotal": str(so.subtotal),
+                "commission_amount": str(so.commission_amount),
+                "seller_earning": str(so.seller_earning),
+                "created_at": so.created_at,
+            }
+            for so in seller.seller_orders.select_related("order").all()[:20]
+        ]
         return Response(data)
 
 
@@ -208,6 +325,41 @@ class ManagerRejectSellerView(_ManagerSellerTransitionView):
 class ManagerSuspendSellerView(_ManagerSellerTransitionView):
     target_status = SellerProfile.Status.SUSPENDED
     require_reason = True
+
+
+class ManagerDeleteSellerView(APIView):
+    """Permanently delete a seller profile (guarded by ProtectedError + audit log)."""
+
+    permission_classes = [IsManagerOrAdmin]
+
+    @extend_schema(tags=["Sellers"], summary="Delete a seller profile (manager/admin)")
+    def delete(self, request, pk):
+        from apps.audit_logs.models import AuditLog
+
+        seller = SellerProfile.objects.select_related("user").filter(pk=pk).first()
+        if not seller:
+            return Response({"detail": "Seller not found."}, status=status.HTTP_404_NOT_FOUND)
+        snapshot = {"shop_name": seller.shop_name, "email": seller.user.email}
+        try:
+            seller.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": (
+                        "This seller has linked orders, products, or payout records and cannot be "
+                        "hard-deleted. Suspend the seller instead."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        AuditLog.objects.create(
+            actor=request.user,
+            action="SELLER_DELETED",
+            target_type="SellerProfile",
+            target_id=str(pk),
+            old_values=snapshot,
+        )
+        return Response({"message": "Seller profile deleted permanently."}, status=status.HTTP_200_OK)
 
 
 class ManagerWarnSellerView(APIView):

@@ -57,8 +57,23 @@ class Refund(UUIDModel):
         COMPLETED = "COMPLETED", "Completed"
         REJECTED = "REJECTED", "Rejected"
 
+    class RefundCategory(models.TextChoices):
+        DAMAGED = "DAMAGED", "Damaged Item"
+        WRONG_ITEM = "WRONG_ITEM", "Wrong Item Received"
+        DEFECTIVE = "DEFECTIVE", "Defective / Expired"
+        MISSING_ITEM = "MISSING_ITEM", "Missing Item"
+        QUALITY_ISSUE = "QUALITY_ISSUE", "Quality Issue"
+        OTHER = "OTHER", "Other"
+
     payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="refunds")
     order = models.ForeignKey("orders.Order", on_delete=models.PROTECT, related_name="refunds")
+    requested_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="refund_requests",
+    )
     manager = models.ForeignKey(
         "accounts.ManagerProfile",
         null=True,
@@ -67,8 +82,16 @@ class Refund(UUIDModel):
         related_name="processed_refunds",
     )
     amount = models.DecimalField(max_digits=12, decimal_places=2)
+    refund_category = models.CharField(
+        max_length=30, choices=RefundCategory.choices, blank=True, default=""
+    )
     reason = models.TextField()
+    evidence_file = models.FileField(upload_to="refund_evidence/", null=True, blank=True)
+    payout_method = models.CharField(max_length=30, blank=True, default="")
+    payout_account = models.CharField(max_length=150, blank=True, default="")
+    manager_note = models.TextField(blank=True, default="")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    updated_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

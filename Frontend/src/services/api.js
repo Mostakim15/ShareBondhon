@@ -4,6 +4,14 @@ import { conditionToBangla, extractExpiryYear } from "../utils/format";
 import { productsApi } from "./endpoints";
 import { unwrapList } from "./apiClient";
 
+export const CATEGORY_TO_SLUG = {
+  ALL: "",
+  BOOKS: "books",
+  CLOTHES: "clothes",
+  MEDICINE: "medicine",
+  SECONDHAND: "second-hand-essentials",
+};
+
 export function normalizeProduct(item) {
   const catName = String(item.category_name || "").toLowerCase();
   let categoryKey = "SECONDHAND";
@@ -73,7 +81,34 @@ export function normalizeProduct(item) {
   };
 }
 
-export async function fetchPublishedProducts(params = { page_size: 100 }) {
+export async function fetchPublishedProductsPage({
+  page = 1,
+  pageSize = 8,
+  categoryKey = "ALL",
+  search = "",
+  sortBy = "FEATURED",
+} = {}) {
+  const params = {
+    page,
+    page_size: pageSize,
+  };
+  const slug = CATEGORY_TO_SLUG[categoryKey];
+  if (slug) params.category = slug;
+  if (search && search.trim()) params.search = search.trim();
+  if (sortBy === "PRICE_ASC") params.ordering = "price";
+  else if (sortBy === "PRICE_DESC") params.ordering = "-price";
+  else params.ordering = "-created_at";
+
+  const data = await productsApi.list(params);
+  const items = unwrapList(data).map(normalizeProduct);
+  return {
+    items,
+    count: typeof data?.count === "number" ? data.count : items.length,
+    hasNext: Boolean(data?.next),
+  };
+}
+
+export async function fetchPublishedProducts(params = { page_size: 8 }) {
   const data = await productsApi.list(params);
   return unwrapList(data).map(normalizeProduct);
 }

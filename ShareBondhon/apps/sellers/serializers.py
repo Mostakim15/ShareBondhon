@@ -52,6 +52,8 @@ class SellerProfileSerializer(serializers.ModelSerializer):
     is_verified = serializers.BooleanField(source="user.is_verified", read_only=True)
     warning_count = serializers.SerializerMethodField()
     remark_count = serializers.SerializerMethodField()
+    profile_image_url = serializers.SerializerMethodField()
+    profile_completion = serializers.SerializerMethodField()
 
     class Meta:
         model = SellerProfile
@@ -64,6 +66,8 @@ class SellerProfileSerializer(serializers.ModelSerializer):
             "shop_name",
             "shop_slug",
             "shop_description",
+            "profile_image_url",
+            "profile_completion",
             "business_type",
             "seller_status",
             "warning_count",
@@ -77,12 +81,24 @@ class SellerProfileSerializer(serializers.ModelSerializer):
             "username",
             "is_verified",
             "shop_slug",
+            "profile_image_url",
+            "profile_completion",
             "seller_status",
             "warning_count",
             "remark_count",
             "applied_at",
             "approved_at",
         ]
+
+    def get_profile_image_url(self, obj) -> str | None:
+        if not obj.profile_image:
+            return None
+        request = self.context.get("request")
+        url = obj.profile_image.url
+        return request.build_absolute_uri(url) if request else url
+
+    def get_profile_completion(self, obj) -> dict:
+        return obj.get_profile_completion()
 
     def get_warning_count(self, obj) -> int:
         if hasattr(obj, "annotated_warning_count"):

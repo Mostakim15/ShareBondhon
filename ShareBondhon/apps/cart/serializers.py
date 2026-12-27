@@ -17,6 +17,7 @@ class CartItemSerializer(serializers.ModelSerializer):
         source="product.inventory.available_quantity", read_only=True, default=0
     )
     line_total = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    product_image = serializers.SerializerMethodField()
 
     class Meta:
         model = CartItem
@@ -24,6 +25,7 @@ class CartItemSerializer(serializers.ModelSerializer):
             "id",
             "product",
             "product_title",
+            "product_image",
             "seller_id",
             "shop_name",
             "unit_price",
@@ -32,7 +34,21 @@ class CartItemSerializer(serializers.ModelSerializer):
             "line_total",
             "added_at",
         ]
-        read_only_fields = ["id", "added_at", "line_total"]
+        read_only_fields = ["id", "added_at", "line_total", "product_image"]
+
+    def get_product_image(self, obj) -> str | None:
+        imgs = obj.product.images.all()
+        chosen = (
+            imgs.filter(is_primary=True, is_approved=True).first()
+            or imgs.filter(is_approved=True).first()
+            or imgs.filter(is_primary=True).first()
+            or imgs.first()
+        )
+        if not chosen or not chosen.image_file:
+            return None
+        request = self.context.get("request")
+        url = chosen.image_file.url
+        return request.build_absolute_uri(url) if request else url
 
     def validate(self, attrs):
         product = attrs.get("product") or getattr(self.instance, "product", None)

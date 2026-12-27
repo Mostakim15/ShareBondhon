@@ -52,3 +52,27 @@ def record_item_commission(*, order_item, seller, category=None) -> CommissionTr
         transaction_type="SALE",
         status=CommissionTransaction.Status.PENDING,
     )
+
+
+def settle_seller_order_commissions(seller_order) -> int:
+    """Mark all PENDING commission transactions for a delivered SellerOrder as SETTLED."""
+    return CommissionTransaction.objects.filter(
+        order_item__seller_order=seller_order,
+        status=CommissionTransaction.Status.PENDING,
+    ).update(status=CommissionTransaction.Status.SETTLED)
+
+
+def reverse_seller_order_commissions(seller_order) -> int:
+    """Mark all PENDING commission transactions for a cancelled SellerOrder as REVERSED."""
+    return CommissionTransaction.objects.filter(
+        order_item__seller_order=seller_order,
+        status=CommissionTransaction.Status.PENDING,
+    ).update(status=CommissionTransaction.Status.REVERSED)
+
+
+def reverse_all_seller_order_commissions(seller_order) -> int:
+    """Mark both PENDING and SETTLED commission transactions as REVERSED on a full refund."""
+    return CommissionTransaction.objects.filter(
+        order_item__seller_order=seller_order,
+        status__in=[CommissionTransaction.Status.PENDING, CommissionTransaction.Status.SETTLED],
+    ).update(status=CommissionTransaction.Status.REVERSED)

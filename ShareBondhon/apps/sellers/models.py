@@ -36,6 +36,11 @@ class SellerProfile(UUIDModel):
     shop_name = models.CharField(max_length=200)
     shop_slug = models.SlugField(max_length=220, unique=True)
     shop_description = models.TextField(blank=True, default="")
+    profile_image = models.FileField(
+        upload_to="sellers/avatars/",
+        null=True,
+        blank=True,
+    )
     business_type = models.CharField(
         max_length=30,
         choices=BusinessType.choices,
@@ -60,6 +65,67 @@ class SellerProfile(UUIDModel):
     class Meta:
         db_table = "seller_profiles"
         ordering = ["-applied_at"]
+
+    def get_profile_completion(self) -> dict:
+        """Compute deterministic seller profile completion percentage (0..100)."""
+        has_docs = (
+            self.documents.exists()
+            if self.pk
+            else False
+        )
+        checks = [
+            {
+                "key": "shop_name",
+                "weight": 15,
+                "completed": bool((self.shop_name or "").strip()),
+                "label_en": "Shop name",
+                "label_bn": "দোকানের নাম",
+            },
+            {
+                "key": "shop_description",
+                "weight": 15,
+                "completed": bool((self.shop_description or "").strip()),
+                "label_en": "Shop description",
+                "label_bn": "দোকানের বিবরণ",
+            },
+            {
+                "key": "business_type",
+                "weight": 10,
+                "completed": bool(self.business_type),
+                "label_en": "Business type",
+                "label_bn": "ব্যবসার ধরণ",
+            },
+            {
+                "key": "business_address",
+                "weight": 20,
+                "completed": bool(self.business_address_id),
+                "label_en": "Business address",
+                "label_bn": "ব্যবসার ঠিকানা",
+            },
+            {
+                "key": "profile_image",
+                "weight": 20,
+                "completed": bool(self.profile_image),
+                "label_en": "Shop / profile photo",
+                "label_bn": "প্রোফাইল / শপের ছবি",
+            },
+            {
+                "key": "documents",
+                "weight": 20,
+                "completed": has_docs,
+                "label_en": "Verification document (KYC)",
+                "label_bn": "ভেরিফিকেশন ডকুমেন্ট (KYC)",
+            },
+        ]
+        pct = sum(item["weight"] for item in checks if item["completed"])
+        done_count = sum(1 for item in checks if item["completed"])
+        return {
+            "percentage": pct,
+            "completed_count": done_count,
+            "total_count": len(checks),
+            "is_complete": pct == 100,
+            "checklist": checks,
+        }
 
     def __str__(self):
         return f"{self.shop_name} ({self.seller_status})"

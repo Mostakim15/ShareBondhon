@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Package,
   Pill,
@@ -11,7 +13,9 @@ import {
   ShoppingCart,
   Star,
   Store,
+  Zap,
 } from "lucide-react";
+import { SeeMoreBar, useListLimits } from "../components/ListControls";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { normalizeProduct } from "../services/api";
@@ -40,6 +44,7 @@ export default function ProductDetailPage({
   initialProduct,
   onBack,
   onAddToCart,
+  onBuyNow,
   onAddToWishlist,
   onOpenLogin,
   onNotify,
@@ -47,6 +52,8 @@ export default function ProductDetailPage({
   const { isAuthenticated } = useAuth();
   const { lang, t, fmtDigits, fmtMoney, fmtStatusChip } = useLang();
   const isBn = lang === "bn";
+  const tr = (bn, en) => (isBn ? bn : en);
+  const { getLimit, showMore, resetLimit } = useListLimits();
 
   const [product, setProduct] = useState(initialProduct || null);
   const [loading, setLoading] = useState(!initialProduct);
@@ -182,13 +189,49 @@ export default function ProductDetailPage({
           <div className="pdp-grid">
             {/* বাম: ছবি গ্যালারি (যেকোনো সাইজের ছবি নিখুঁতভাবে দেখাবে) */}
             <div>
-              <div className={`pdp-gallery-frame ${!currentImg ? meta.mediaClass : ""}`}>
+              <div
+                className={`pdp-gallery-frame ${!currentImg ? meta.mediaClass : ""}`}
+                tabIndex={gallery.length > 1 ? 0 : undefined}
+                onKeyDown={(e) => {
+                  if (gallery.length <= 1) return;
+                  if (e.key === "ArrowRight") setActiveImgIdx((i) => (i + 1) % gallery.length);
+                  if (e.key === "ArrowLeft") setActiveImgIdx((i) => (i - 1 + gallery.length) % gallery.length);
+                }}
+              >
                 {currentImg ? (
-                  <img src={currentImg.image_url} alt={currentImg.alt_text || product.title} />
+                  <img
+                    src={currentImg.image_url}
+                    alt={currentImg.alt_text || product.title}
+                    className="pdp-gallery-img"
+                  />
                 ) : (
                   <div className="product-visual-badge" style={{ width: 120, height: 120 }}>
                     <FallbackIcon categoryKey={product.categoryKey} />
                   </div>
+                )}
+
+                {gallery.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      className="pdp-nav-arrow left"
+                      onClick={() => setActiveImgIdx((i) => (i - 1 + gallery.length) % gallery.length)}
+                      aria-label={isBn ? "আগের ছবি" : "Previous image"}
+                    >
+                      <ChevronLeft size={22} />
+                    </button>
+                    <button
+                      type="button"
+                      className="pdp-nav-arrow right"
+                      onClick={() => setActiveImgIdx((i) => (i + 1) % gallery.length)}
+                      aria-label={isBn ? "পরের ছবি" : "Next image"}
+                    >
+                      <ChevronRight size={22} />
+                    </button>
+                    <span className="pdp-img-counter numeric">
+                      {fmtDigits(activeImgIdx + 1)} / {fmtDigits(gallery.length)}
+                    </span>
+                  </>
                 )}
               </div>
               {gallery.length > 1 && (
@@ -261,8 +304,18 @@ export default function ProductDetailPage({
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <button
                   type="button"
+                  className="btn-buy-now"
+                  style={{ flex: 1, minWidth: 160 }}
+                  disabled={product.stock <= 0}
+                  onClick={() => (onBuyNow ? onBuyNow(product) : onAddToCart(product))}
+                >
+                  <Zap size={18} />
+                  <span>{product.stock <= 0 ? t.outOfStockBtn : isBn ? "এখনই কিনুন" : "Buy Now"}</span>
+                </button>
+                <button
+                  type="button"
                   className="btn-cta"
-                  style={{ flex: 1, minWidth: 180 }}
+                  style={{ flex: 1, minWidth: 160 }}
                   disabled={product.stock <= 0}
                   onClick={() => onAddToCart(product)}
                 >
@@ -409,24 +462,34 @@ export default function ProductDetailPage({
               {isBn ? "এখনো কোনো রিভিউ নেই।" : "No reviews yet."}
             </p>
           ) : (
-            <div className="list-stack">
-              {reviews.map((rev) => (
-                <div key={rev.id} className="review-card" style={{ marginBottom: 0 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong>{rev.customer_name || (isBn ? "ক্রেতা" : "Buyer")}</strong>
-                    <span className="numeric" style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "#b45309", fontWeight: 700 }}>
-                      <Star size={14} fill="#f59e0b" color="#f59e0b" />
-                      {fmtDigits(rev.rating)}/{fmtDigits(5)}
-                    </span>
+            <>
+              <div className="list-stack">
+                {reviews.slice(0, getLimit("pdp_reviews")).map((rev) => (
+                  <div key={rev.id} className="review-card" style={{ marginBottom: 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <strong>{rev.customer_name || (isBn ? "ক্রেতা" : "Buyer")}</strong>
+                      <span className="numeric" style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "#b45309", fontWeight: 700 }}>
+                        <Star size={14} fill="#f59e0b" color="#f59e0b" />
+                        {fmtDigits(rev.rating)}/{fmtDigits(5)}
+                      </span>
+                    </div>
+                    {rev.comment && (
+                      <p style={{ fontSize: "0.9rem", color: "var(--color-text-muted)", marginTop: 4 }}>
+                        {rev.comment}
+                      </p>
+                    )}
                   </div>
-                  {rev.comment && (
-                    <p style={{ fontSize: "0.9rem", color: "var(--color-text-muted)", marginTop: 4 }}>
-                      {rev.comment}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <SeeMoreBar
+                total={reviews.length}
+                visible={getLimit("pdp_reviews")}
+                onMore={() => showMore("pdp_reviews")}
+                onReset={() => resetLimit("pdp_reviews")}
+                tr={tr}
+                fmtDigits={fmtDigits}
+              />
+            </>
           )}
         </div>
       </div>

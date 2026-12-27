@@ -5,12 +5,16 @@
 //   /products/:id          -> { view: "product", id }
 //   /donate                -> { view: "donation" }
 //   /help                  -> { view: "help" }
+//   /cart                  -> { view: "cart" }
 //   /login                 -> { view: "auth", screen: "login" }
 //   /signup                -> { view: "auth", screen: "choose_role" }
 //   /account               -> { view: "account" }
 //   /seller                -> { view: "seller" }
 //   /manager               -> { view: "manager" }
 //   /manager/products/:id  -> { view: "manager", productId }
+//   /manager/sellers/:id   -> { view: "manager", sellerId }
+//   /manager/users/:id     -> { view: "manager", userId }
+//   /manager/payments/:id  -> { view: "manager", paymentId }
 
 const CAT_TO_SLUG = {
   ALL: "",
@@ -50,6 +54,9 @@ export function parseRoute(pathname = window.location.pathname, search = window.
   if (clean === "/help" || clean === "/faq") {
     return { view: "help" };
   }
+  if (clean === "/cart") {
+    return { view: "cart" };
+  }
   if (clean === "/login") {
     return { view: "auth", authScreen: "login" };
   }
@@ -63,13 +70,19 @@ export function parseRoute(pathname = window.location.pathname, search = window.
     return { view: "seller" };
   }
   if (clean.startsWith("/manager/products/")) {
-    return { view: "manager", productId: clean.split("/")[3] || null, sellerId: null };
+    return { view: "manager", productId: clean.split("/")[3] || null, sellerId: null, userId: null, paymentId: null };
   }
   if (clean.startsWith("/manager/sellers/")) {
-    return { view: "manager", productId: null, sellerId: clean.split("/")[3] || null };
+    return { view: "manager", productId: null, sellerId: clean.split("/")[3] || null, userId: null, paymentId: null };
+  }
+  if (clean.startsWith("/manager/users/")) {
+    return { view: "manager", productId: null, sellerId: null, userId: clean.split("/")[3] || null, paymentId: null };
+  }
+  if (clean.startsWith("/manager/payments/")) {
+    return { view: "manager", productId: null, sellerId: null, userId: null, paymentId: clean.split("/")[3] || null };
   }
   if (clean === "/manager") {
-    return { view: "manager", productId: null, sellerId: null };
+    return { view: "manager", productId: null, sellerId: null, userId: null, paymentId: null };
   }
   return { view: "store", category: "ALL", productId: null };
 }
@@ -88,6 +101,8 @@ export function buildPath(view, opts = {}) {
       return "/donate";
     case "help":
       return "/help";
+    case "cart":
+      return "/cart";
     case "auth":
       return opts.authScreen === "choose_role" ? "/signup" : "/login";
     case "account":
@@ -97,6 +112,8 @@ export function buildPath(view, opts = {}) {
     case "manager":
       if (opts.productId) return `/manager/products/${opts.productId}`;
       if (opts.sellerId) return `/manager/sellers/${opts.sellerId}`;
+      if (opts.userId) return `/manager/users/${opts.userId}`;
+      if (opts.paymentId) return `/manager/payments/${opts.paymentId}`;
       return "/manager";
     default:
       return "/";

@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db.models import Sum
 from drf_spectacular.utils import extend_schema
@@ -12,6 +12,25 @@ from apps.commissions.serializers import (
     CommissionTransactionSerializer,
 )
 from core.permissions import IsManagerOrAdmin, IsSeller
+
+
+def _money(val) -> Decimal:
+    return (Decimal(val) if val is not None else Decimal("0.00")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
+def _agg_bucket(qs):
+    res = qs.aggregate(
+        sales=Sum("sale_amount"),
+        commission=Sum("commission_amount"),
+        earnings=Sum("seller_earning"),
+    )
+    return {
+        "sales": _money(res["sales"]),
+        "commission": _money(res["commission"]),
+        "earnings": _money(res["earnings"]),
+    }
 
 
 class CommissionRateListCreateView(generics.ListCreateAPIView):
@@ -40,17 +59,36 @@ class MySellerEarningsView(generics.ListAPIView):
 class CommissionReportView(APIView):
     permission_classes = [IsManagerOrAdmin]
 
-    @extend_schema(tags=["Commissions"], summary="Aggregate platform commission revenue report")
+    @extend_schema(tags=["Commissions"], summary="Exact settled/pending/reversed platform commission report")
     def get(self, request):
-        totals = CommissionTransaction.objects.aggregate(
-            total_sales=Sum("sale_amount"),
-            total_commission=Sum("commission_amount"),
-            total_seller_earnings=Sum("seller_earning"),
+        settled = _agg_bucket(
+            CommissionTransaction.objects.filter(status=CommissionTransaction.Status.SETTLED)
         )
+        pending = _agg_bucket(
+            CommissionTransaction.objects.filter(status=CommissionTransaction.Status.PENDING)
+        )
+        reversed_b = _agg_bucket(
+            CommissionTransaction.objects.filter(status=CommissionTransaction.Status.REVERSED)
+        )
+        active_sales = settled["sales"] + pending["sales"]
+        active_commission = settled["commission"] + pending["commission"]
+        active_earnings = settled["earnings"] + pending["earnings"]
+
         return Response(
             {
-                "total_sales": totals["total_sales"] or Decimal("0.00"),
-                "total_commission": totals["total_commission"] or Decimal("0.00"),
-                "total_seller_earnings": totals["total_seller_earnings"] or Decimal("0.00"),
+                # Active revenue excludes cancelled/reversed orders
+                "total_sales": active_sales,
+                "total_commission": active_commission,
+                "total_seller_earnings": active_earnings,
+                # Exact breakdown by settlement state
+                "settled_sales": settled["sales"],
+                "settled_commission": settled["commission"],
+                "settled_seller_earnings": settled["earnings"],
+                "pending_sales": pending["sales"],
+                "pending_commission": pending["commission"],
+                "pending_seller_earnings": pending["earnings"],
+                "reversed_sales": reversed_b["sales"],
+                "reversed_commission": reversed_b["commission"],
+                "reversed_seller_earnings": reversed_b["earnings"],
             }
         )

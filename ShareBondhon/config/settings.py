@@ -55,7 +55,35 @@ SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
+BACKEND_URL = env("BACKEND_URL", default="http://127.0.0.1:8000").rstrip("/")
 ADMIN_URL = env("ADMIN_URL", default="manage-portal/").strip("/") + "/"
+
+# SSLCommerz Payment Gateway (Sandbox by default)
+SSLCOMMERZ_STORE_ID = env("SSLCOMMERZ_STORE_ID", default="")
+SSLCOMMERZ_STORE_PASS = env("SSLCOMMERZ_STORE_PASS", default="")
+SSLCOMMERZ_IS_SANDBOX = env.bool("SSLCOMMERZ_IS_SANDBOX", default=True)
+SSLCOMMERZ_BASE_URL = (
+    "https://sandbox.sslcommerz.com"
+    if SSLCOMMERZ_IS_SANDBOX
+    else "https://securepay.sslcommerz.com"
+)
+
+# Pluggable Auto-Shipping Courier Providers (Pathao & RedX Sandbox)
+PATHAO_BASE_URL = env(
+    "PATHAO_BASE_URL",
+    default="https://courier-api-sandbox.pathao.com",
+).rstrip("/")
+PATHAO_API_TOKEN = env("PATHAO_API_TOKEN", default="")
+
+REDX_BASE_URL = env(
+    "REDX_BASE_URL",
+    default="https://sandbox.redx.com.bd/v1.0.0-beta",
+).rstrip("/")
+REDX_API_TOKEN = env("REDX_API_TOKEN", default="")
+
+# Google OAuth 2.0 (Google Identity Services)
+GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID", default="")
+GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET", default="")
 
 INSTALLED_APPS = [
     # Django built-in apps

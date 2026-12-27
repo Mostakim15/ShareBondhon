@@ -7,6 +7,7 @@ import {
   Shirt,
   ShoppingCart,
   Store,
+  Zap,
 } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
 import { CATEGORY_META } from "../utils/format";
@@ -26,18 +27,20 @@ function CategoryVisualIcon({ categoryKey }) {
   }
 }
 
-export default function ProductCard({ product, onAddToCart, onOpenDetails }) {
-  const { t, fmtDigits, fmtMoney, fmtStatusChip } = useLang();
+export default function ProductCard({ product, onAddToCart, onBuyNow, onOpenDetails }) {
+  const { lang, t, fmtDigits, fmtMoney, fmtStatusChip } = useLang();
+  const isBn = lang === "bn";
   const meta = CATEGORY_META[product.categoryKey] || CATEGORY_META.SECONDHAND;
   const outOfStock = product.stock <= 0;
   const primaryImage =
     product.images?.find((img) => img.is_primary && img.image_url) ||
+    product.images?.find((img) => img.angle_type === "FRONT" && img.image_url) ||
     product.images?.find((img) => img.image_url);
 
   return (
     <article className="product-card">
       <div
-        className={`product-media ${meta.mediaClass}`}
+        className={`product-media ${primaryImage ? "has-real-img" : meta.mediaClass}`}
         onClick={() => onOpenDetails(product)}
         role="button"
         tabIndex={0}
@@ -104,15 +107,27 @@ export default function ProductCard({ product, onAddToCart, onOpenDetails }) {
             )}
           </div>
 
-          <button
-            type="button"
-            className="add-to-cart-btn"
-            disabled={outOfStock}
-            onClick={() => onAddToCart(product)}
-          >
-            <ShoppingCart size={15} />
-            <span>{outOfStock ? t.outOfStockBtn : t.addToCart}</span>
-          </button>
+          <div className="product-card-actions">
+            <button
+              type="button"
+              className="add-to-cart-btn"
+              disabled={outOfStock}
+              onClick={() => onAddToCart(product)}
+            >
+              <ShoppingCart size={14} />
+              <span>{outOfStock ? t.outOfStockBtn : isBn ? "কার্টে যোগ" : "Add Cart"}</span>
+            </button>
+
+            <button
+              type="button"
+              className="buy-now-card-btn"
+              disabled={outOfStock}
+              onClick={() => (onBuyNow ? onBuyNow(product) : onAddToCart(product))}
+            >
+              <Zap size={14} />
+              <span>{outOfStock ? t.outOfStockBtn : isBn ? "এখনই কিনুন" : "Buy Now"}</span>
+            </button>
+          </div>
         </div>
       </div>
     </article>

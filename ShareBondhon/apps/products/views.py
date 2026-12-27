@@ -3,6 +3,7 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -86,6 +87,18 @@ class ProductViewSet(viewsets.ModelViewSet):
             ctx["show_all_images"] = True
         return ctx
 
+    def perform_create(self, serializer):
+        seller = self.request.user.seller_profile
+        if not seller.business_address_id:
+            raise DRFValidationError(
+                {
+                    "pickup_address": (
+                        "Please add your shop pickup address in Shop Profile before adding products."
+                    )
+                }
+            )
+        serializer.save()
+
     def perform_destroy(self, instance):
         old = instance.status
         instance.status = Product.Status.ARCHIVED
@@ -120,6 +133,15 @@ class ProductViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def submit(self, request, pk=None):
         product = self.get_object()
+        if not product.seller.business_address_id:
+            return Response(
+                {
+                    "pickup_address": (
+                        "Please add your shop pickup address in Shop Profile before submitting products."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         old_status = product.status
         product.status = Product.Status.PENDING_REVIEW
         product.save(update_fields=["status", "updated_at"])
@@ -325,3 +347,38 @@ class ManagerApproveProductView(_ManagerProductDecisionView):
 class ManagerRejectProductView(_ManagerProductDecisionView):
     decision = ProductApprovalReview.Decision.REJECTED
     target_status = Product.Status.REJECTED
+
+
+class ManagerDeleteProductView(APIView):
+    """Permanently delete a product (manager/admin, audited & ProtectedError-safe)."""
+
+    permission_classes = [IsManagerOrAdmin]
+
+    @extend_schema(tags=["Products"], summary="Delete a product (manager/admin)")
+    def delete(self, request, pk):
+        from django.db.models import ProtectedError
+
+        product = Product.objects.select_related("seller").filter(pk=pk).first()
+        if not product:
+            return Response({"detail": "Product not found."}, status=status.HTTP_404_NOT_FOUND)
+        snapshot = {"title": product.title, "shop_name": product.seller.shop_name}
+        try:
+            product.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": (
+                        "This product is referenced by existing order records and cannot be "
+                        "hard-deleted. Archive or reject it instead."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        log_audit_event(
+            actor=request.user,
+            action="PRODUCT_DELETED",
+            target_type="Product",
+            target_id=str(pk),
+            old_values=snapshot,
+        )
+        return Response({"message": "Product deleted permanently."}, status=status.HTTP_200_OK)

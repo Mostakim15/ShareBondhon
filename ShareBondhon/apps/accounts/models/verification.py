@@ -52,6 +52,7 @@ class EmailOTP(UUIDModel):
     class Purpose(models.TextChoices):
         REGISTER = "register", "Registration"
         RESET = "reset", "Password reset"
+        PAYOUT = "payout", "Payout verification"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

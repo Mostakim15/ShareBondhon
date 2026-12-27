@@ -9,6 +9,7 @@ import {
   Store,
   UserPlus,
 } from "lucide-react";
+import GoogleSignInButton from "../components/GoogleSignInButton";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { accountsApi } from "../services/endpoints";
@@ -86,6 +87,44 @@ export default function AuthPage({
     password.length >= 4 &&
     userToken.length >= 3 &&
     password.toLowerCase().includes(userToken);
+
+  const handleGoogleCredential = async (credential, role = "customer") => {
+    setError("");
+    setLoading(true);
+    try {
+      const tokens = await accountsApi.googleAuth(
+        credential,
+        role,
+        role === "seller" ? shopName.trim() : ""
+      );
+      await saveTokensAndLoadUser(tokens);
+      if (role === "seller") {
+        onNotify(
+          isBn
+            ? "Google দিয়ে সেলার অ্যাকাউন্ট খোলা হয়েছে! অনুগ্রহ করে প্রোফাইল ১০০% সম্পূর্ণ করুন (ম্যানেজার অনুমোদনের আগ পর্যন্ত PENDING থাকবে)।"
+            : "Seller account created with Google! Please complete your profile to 100% (stays PENDING until approved).",
+          "success"
+        );
+        onSuccess("seller");
+      } else {
+        onNotify(
+          tokens.is_new_user
+            ? isBn
+              ? "স্বাগতম! Google দিয়ে সফলভাবে অ্যাকাউন্ট খোলা হয়েছে (OTP/পাসওয়ার্ড ছাড়াই)।"
+              : "Welcome! Account created with Google (no OTP or password needed)."
+            : isBn
+              ? "Google দিয়ে সফলভাবে লগইন হয়েছে!"
+              : "Signed in with Google!",
+          "success"
+        );
+        onSuccess();
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -399,6 +438,15 @@ export default function AuthPage({
               </button>
             </form>
 
+            <div style={{ textAlign: "center", fontSize: "0.82rem", color: "var(--color-text-subtle)", margin: "12px 0 4px" }}>
+              {isBn ? "অথবা Google দিয়ে (কোনো OTP লাগবে না)" : "or continue with Google (no OTP required)"}
+            </div>
+            <GoogleSignInButton
+              text="continue_with"
+              onCredential={(cred) => handleGoogleCredential(cred, "customer")}
+              onError={setError}
+            />
+
             {otpEmail && (
               <div style={{ textAlign: "center", marginTop: 12 }}>
                 <button type="button" className="auth-link-btn" onClick={() => goTo("verify_otp")}>
@@ -508,7 +556,26 @@ export default function AuthPage({
 
         {/* ৩. কাস্টমার / সেলার রেজিস্ট্রেশন ফর্ম (Short Password Instruction সহ) */}
         {(screen === "register_customer" || screen === "register_seller") && (
-          <form onSubmit={handleSignupSubmit}>
+          <>
+            <div style={{ background: "var(--color-primary-tint)", border: "1px solid #99f6e4", borderRadius: 12, padding: "10px 12px", marginBottom: 14 }}>
+              <div style={{ textAlign: "center", fontSize: "0.84rem", fontWeight: 600, color: "var(--color-primary-dark)", marginBottom: 4 }}>
+                {screen === "register_seller"
+                  ? isBn
+                    ? "Google দিয়ে দ্রুত সেলার রেজিস্ট্রেশন (বাকি তথ্য পূরণ না হওয়া পর্যন্ত PENDING থাকবে)"
+                    : "Quick Seller Sign-Up with Google (stays PENDING until profile is completed)"
+                  : isBn
+                    ? "Google দিয়ে দ্রুত সাইনআপ (কোনো OTP বা পাসওয়ার্ড লাগবে না — চাইলে পরে সেট করবেন)"
+                    : "Quick Sign-Up with Google (no OTP or password needed — set a password later if you want)"}
+              </div>
+              <GoogleSignInButton
+                text="signup_with"
+                onCredential={(cred) =>
+                  handleGoogleCredential(cred, screen === "register_seller" ? "seller" : "customer")
+                }
+                onError={setError}
+              />
+            </div>
+            <form onSubmit={handleSignupSubmit}>
             <div className="form-grid">
               <div className="form-field">
                 <label>{isBn ? "পূর্ণ নাম *" : "Full name *"}</label>
@@ -618,6 +685,7 @@ export default function AuthPage({
               </button>
             </div>
           </form>
+          </>
         )}
 
         {/* ৪. OTP ভেরিফিকেশন */}
