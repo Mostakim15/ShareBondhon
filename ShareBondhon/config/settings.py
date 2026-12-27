@@ -1,9 +1,11 @@
 """Django settings for the ShareBondhon modular marketplace API."""
 
 import io
+import os
 import re
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 
 import environ
 from django import VERSION as DJANGO_VERSION
@@ -53,10 +55,17 @@ load_dotenv_file()
 
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
-ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
 BACKEND_URL = env("BACKEND_URL", default="http://127.0.0.1:8000").rstrip("/")
 ADMIN_URL = env("ADMIN_URL", default="manage-portal/").strip("/") + "/"
+
+# Build ALLOWED_HOSTS safely from .env + Render runtime hostname + BACKEND_URL host
+ALLOWED_HOSTS = list(env("ALLOWED_HOSTS"))
+RENDER_EXTERNAL_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+_extra_hosts = [RENDER_EXTERNAL_HOSTNAME, urlparse(BACKEND_URL).hostname or ""]
+for _host in _extra_hosts:
+    if _host and _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)
 
 # SSLCommerz Payment Gateway (Sandbox by default)
 SSLCOMMERZ_STORE_ID = env("SSLCOMMERZ_STORE_ID", default="")
@@ -236,8 +245,26 @@ SPECTACULAR_SETTINGS = {
     ],
 }
 
-CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
-CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+CORS_ALLOWED_ORIGINS = list(env("CORS_ALLOWED_ORIGINS"))
+if FRONTEND_URL.startswith(("http://", "https://")) and FRONTEND_URL not in CORS_ALLOWED_ORIGINS:
+    CORS_ALLOWED_ORIGINS.append(FRONTEND_URL)
+
+# Optional toggle in .env to allow Vercel preview deployments (*.vercel.app)
+CORS_ALLOWED_ORIGIN_REGEXES = (
+    [r"^https://[a-zA-Z0-9-]+\.vercel\.app$"]
+    if env.bool("CORS_ALLOW_VERCEL_PREVIEWS", default=False)
+    else []
+)
+
+CSRF_TRUSTED_ORIGINS = list(env.list("CSRF_TRUSTED_ORIGINS", default=[]))
+for _origin in (
+    FRONTEND_URL,
+    BACKEND_URL,
+    f"https://{RENDER_EXTERNAL_HOSTNAME}" if RENDER_EXTERNAL_HOSTNAME else "",
+):
+    if _origin.startswith(("http://", "https://")) and _origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_origin)
+
 EXPOSE_API_DOCS = env.bool("EXPOSE_API_DOCS", default=DEBUG)
 
 # Baseline browser security headers (safe in both dev & prod)

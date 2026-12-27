@@ -25,6 +25,7 @@ class HealthCheckView(APIView):
 
 
 urlpatterns = [
+    path("", HealthCheckView.as_view(), name="root-health"),
     path(settings.ADMIN_URL, admin_site.urls),
     path("api/health/", HealthCheckView.as_view(), name="health"),
     # Versioned v1 API routes (18 modular apps)
