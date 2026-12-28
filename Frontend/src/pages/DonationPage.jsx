@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Banknote,
   BookOpen,
   CheckCircle2,
+  Copy,
   Gift,
   HeartHandshake,
   MapPin,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import BdPhoneInput from "../components/BdPhoneInput";
 import HeroVideoBackground from "../components/HeroVideoBackground";
+import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { dashboardApi } from "../services/endpoints";
@@ -39,6 +41,7 @@ export default function DonationPage({ onNotify, onNavigate }) {
   const [submitting, setSubmitting] = useState(false);
   const [lastRef, setLastRef] = useState(null);
   const [myDonations, setMyDonations] = useState([]);
+  const [donationAccounts, setDonationAccounts] = useState([]);
 
   const [donorName, setDonorName] = useState(user?.customer_profile?.full_name || user?.username || "");
   const [phone, setPhone] = useState(user?.customer_profile?.phone || "");
@@ -47,8 +50,11 @@ export default function DonationPage({ onNotify, onNavigate }) {
   // Money fields
   const [amount, setAmount] = useState("500");
   const [purpose, setPurpose] = useState("GENERAL_WELFARE");
-  const [paymentMethod, setPaymentMethod] = useState("BKASH");
+  const [paymentMethod, setPaymentMethod] = useState("SSLCOMMERZ");
   const [txRef, setTxRef] = useState("");
+  const [sslBanner, setSslBanner] = useState(null);
+  const [redirectingSsl, setRedirectingSsl] = useState(false);
+  const handledReturnRef = useRef(false);
 
   // Product / Bulk fields
   const [itemCategory, setItemCategory] = useState("BOOKS");
@@ -71,10 +77,68 @@ export default function DonationPage({ onNotify, onNavigate }) {
     loadMyDonations();
   }, [loadMyDonations]);
 
+  useEffect(() => {
+    dashboardApi
+      .donationAccounts()
+      .then((res) => setDonationAccounts(res?.results || []))
+      .catch(() => setDonationAccounts([]));
+  }, []);
+
+  // Handle SSLCommerz Sandbox callback redirect (?donation=success|fail|cancel)
+  useEffect(() => {
+    if (handledReturnRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const statusParam = params.get("donation");
+    if (!statusParam) return;
+    handledReturnRef.current = true;
+
+    const ref = params.get("ref") || "";
+    const trx = params.get("trx") || "";
+    const method = params.get("method") || "Bank Transfer";
+    const amt = params.get("amount") || "";
+    const reason = params.get("reason") || "";
+
+    window.history.replaceState({}, "", window.location.pathname);
+
+    if (statusParam === "success") {
+      setSslBanner({ status: "success", ref, trx, method, amount: amt });
+      loadMyDonations();
+      onNotify(
+        tr(
+          `অনুদান সফল! মেথড: ${method}, TrxID: ${trx}`,
+          `Donation confirmed! Method: ${method}, TrxID: ${trx}`
+        ),
+        "success"
+      );
+    } else if (statusParam === "cancel") {
+      setSslBanner({ status: "cancel", ref });
+      onNotify(tr("অনুদান পেমেন্ট বাতিল করা হয়েছে।", "Donation payment was cancelled."), "info");
+    } else {
+      setSslBanner({ status: "fail", ref, reason });
+      onNotify(tr("অনুদান পেমেন্ট ব্যর্থ হয়েছে। আবার চেষ্টা করুন।", "Donation payment failed. Please try again."), "info");
+    }
+  }, [loadMyDonations, onNotify]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     try {
+      if (mode === "MONEY" && paymentMethod === "SSLCOMMERZ") {
+        const res = await dashboardApi.initDonationSsl({
+          donor_name: donorName.trim(),
+          phone,
+          amount: String(Number(amount || 0).toFixed(2)),
+          purpose,
+          message: message.trim(),
+        });
+        if (res?.gateway_url) {
+          setRedirectingSsl(true);
+          window.location.href = res.gateway_url;
+          return;
+        }
+        throw new Error(tr("SSLCommerz গেটওয়ে লিংক পাওয়া যায়নি।", "Could not get SSLCommerz gateway URL."));
+      }
+
       const payload =
         mode === "MONEY"
           ? {
@@ -128,6 +192,13 @@ export default function DonationPage({ onNotify, onNavigate }) {
 
   return (
     <section className="panel-page">
+      {redirectingSsl && (
+        <ShareBondhonLoader
+          overlay
+          message={tr("SSLCommerz Sandbox পেমেন্ট পেজে নিয়ে যাওয়া হচ্ছে...", "Redirecting to SSLCommerz Sandbox...")}
+          subtitle={tr("দয়া করে পেজটি বন্ধ করবেন না", "Please do not close this page")}
+        />
+      )}
       <div className="container">
         <button
           type="button"
@@ -199,6 +270,53 @@ export default function DonationPage({ onNotify, onNavigate }) {
                 </div>
               </button>
             </div>
+
+            {sslBanner && (
+              <div
+                style={{
+                  background: sslBanner.status === "success" ? "#ecfdf5" : "#fef2f2",
+                  border: `1px solid ${sslBanner.status === "success" ? "#6ee7b7" : "#fecaca"}`,
+                  color: sslBanner.status === "success" ? "#065f46" : "#991b1b",
+                  borderRadius: 12,
+                  padding: "12px 14px",
+                  marginBottom: 14,
+                  fontSize: "0.86rem",
+                  lineHeight: 1.55,
+                }}
+              >
+                {sslBanner.status === "success" ? (
+                  <>
+                    <div style={{ display: "flex", gap: 7, alignItems: "center", fontWeight: 700, marginBottom: 4 }}>
+                      <CheckCircle2 size={18} />
+                      <span>{tr("SSLCommerz অনুদান সফল হয়েছে!", "SSLCommerz Donation Successful!")}</span>
+                    </div>
+                    <div>
+                      {sslBanner.ref && <><strong>{tr("রেফ:", "Ref:")}</strong> <span className="numeric">{sslBanner.ref}</span> · </>}
+                      {sslBanner.amount && <><strong>{fmtMoney(sslBanner.amount)}</strong> · </>}
+                      <strong>{tr("মেথড:", "Method:")}</strong> {sslBanner.method}
+                    </div>
+                    {sslBanner.trx && (
+                      <div>
+                        <strong>{tr("অটো Transaction ID:", "Auto Transaction ID:")}</strong>{" "}
+                        <code style={{ background: "#d1fae5", padding: "1px 6px", borderRadius: 4, fontWeight: 700 }}>
+                          {sslBanner.trx}
+                        </code>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div>
+                    <strong>
+                      {sslBanner.status === "cancel"
+                        ? tr("অনুদান পেমেন্ট বাতিল করা হয়েছে।", "Donation payment was cancelled.")
+                        : tr("অনুদান পেমেন্ট সম্পন্ন হয়নি।", "Donation payment failed.")}
+                    </strong>{" "}
+                    {sslBanner.ref && <span className="numeric">({sslBanner.ref})</span>}
+                    {sslBanner.reason && <div style={{ fontSize: "0.78rem", marginTop: 2 }}>{sslBanner.reason}</div>}
+                  </div>
+                )}
+              </div>
+            )}
 
             {lastRef && (
               <div
@@ -276,17 +394,115 @@ export default function DonationPage({ onNotify, onNavigate }) {
                   <div className="form-field">
                     <label>{tr("পেমেন্ট মাধ্যম", "Payment Method")}</label>
                     <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                      <option value="BKASH">bKash</option>
-                      <option value="NAGAD">Nagad</option>
-                      <option value="BANK">{tr("ব্যাংক ট্রান্সফার", "Bank Transfer")}</option>
+                      <option value="SSLCOMMERZ">{tr("SSLCommerz Sandbox (অনলাইন — অটো ভেরিফাই)", "SSLCommerz Sandbox (Online — Auto Verify)")}</option>
+                      <option value="BKASH">bKash ({tr("ম্যানুয়াল", "Manual")})</option>
+                      <option value="NAGAD">Nagad ({tr("ম্যানুয়াল", "Manual")})</option>
+                      <option value="BANK">{tr("ব্যাংক ট্রান্সফার (ম্যানুয়াল)", "Bank Transfer (Manual)")}</option>
                       <option value="CASH">{tr("সরাসরি / ক্যাশ", "Cash / Handover")}</option>
                     </select>
                   </div>
-                  <div className="form-field">
-                    <label>{tr("ট্রানজ্যাকশন আইডি (ঐচ্ছিক)", "Transaction ID (Optional)")}</label>
-                    <input value={txRef} onChange={(e) => setTxRef(e.target.value)} placeholder="TrxID..." />
-                  </div>
+                  {paymentMethod !== "SSLCOMMERZ" && (
+                    <div className="form-field">
+                      <label>{tr("ট্রানজ্যাকশন আইডি (ঐচ্ছিক)", "Transaction ID (Optional)")}</label>
+                      <input value={txRef} onChange={(e) => setTxRef(e.target.value)} placeholder="TrxID..." />
+                    </div>
+                  )}
                 </div>
+                {paymentMethod === "SSLCOMMERZ" ? (
+                  <div
+                    style={{
+                      background: "#f0fdfa",
+                      border: "1px solid #99f6e4",
+                      color: "#0f766e",
+                      borderRadius: 10,
+                      padding: "9px 12px",
+                      fontSize: "0.8rem",
+                      marginBottom: 12,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {tr(
+                      "SSLCommerz Sandbox পেমেন্ট সম্পন্ন হলে অটোমেটিক 'Bank Transfer' ও Transaction ID সেট হয়ে যাবে।",
+                      "After SSLCommerz Sandbox payment completes, 'Bank Transfer' and the Transaction ID are set automatically."
+                    )}
+                  </div>
+                ) : (() => {
+                  const matching = donationAccounts.filter((a) => a.method === paymentMethod);
+                  return (
+                    <div
+                      style={{
+                        background: "#f8fafc",
+                        border: "1px solid var(--color-border)",
+                        borderRadius: 10,
+                        padding: "10px 12px",
+                        marginBottom: 12,
+                      }}
+                    >
+                      <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--color-primary-dark)", marginBottom: 6 }}>
+                        {tr(`আমাদের ${paymentMethod} অ্যাকাউন্ট তথ্য`, `Our ${paymentMethod} Account Details`)}
+                      </div>
+                      {matching.length === 0 ? (
+                        <div style={{ fontSize: "0.78rem", color: "var(--color-text-muted)" }}>
+                          {tr(
+                            "এই মাধ্যমে এখনো কোনো অ্যাকাউন্ট যোগ করা হয়নি — অনুগ্রহ করে SSLCommerz ব্যবহার করুন অথবা ম্যানেজারের সাথে যোগাযোগ করুন।",
+                            "No manual account configured for this method yet — please use SSLCommerz or contact our team."
+                          )}
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          {matching.map((acc) => (
+                            <div
+                              key={acc.id}
+                              style={{
+                                background: "#fff",
+                                border: "1px solid var(--color-border)",
+                                borderRadius: 8,
+                                padding: "8px 10px",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: 8,
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              <div style={{ fontSize: "0.82rem" }}>
+                                <strong>{acc.account_title}</strong>
+                                {acc.account_type && <span style={{ color: "var(--color-text-subtle)" }}> ({acc.account_type})</span>}
+                                <div className="numeric">
+                                  {acc.bank_name ? `${acc.bank_name} · ` : ""}
+                                  <strong>{acc.account_number}</strong>
+                                  {acc.branch_name ? ` · ${acc.branch_name}` : ""}
+                                </div>
+                                {acc.instructions && (
+                                  <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
+                                    {acc.instructions}
+                                  </div>
+                                )}
+                              </div>
+                              {acc.account_number && (
+                                <button
+                                  type="button"
+                                  className="btn-outline"
+                                  style={{ height: 30, fontSize: "0.74rem", padding: "0 9px" }}
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(acc.account_number);
+                                      onNotify(tr("নম্বর কপি হয়েছে!", "Account number copied!"), "success");
+                                    } catch {
+                                      onNotify(tr("কপি করা যায়নি।", "Could not copy."), "info");
+                                    }
+                                  }}
+                                >
+                                  <Copy size={12} /> {tr("কপি", "Copy")}
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </>
             ) : (
               <>
@@ -374,7 +590,9 @@ export default function DonationPage({ onNotify, onNavigate }) {
                 {submitting
                   ? tr("জমা হচ্ছে...", "Submitting...")
                   : mode === "MONEY"
-                    ? tr(`অনুদান জমা দিন (${fmtMoney(amount || 0)})`, `Submit Money Donation (${fmtMoney(amount || 0)})`)
+                    ? paymentMethod === "SSLCOMMERZ"
+                      ? tr(`SSLCommerz দিয়ে অনুদান দিন (${fmtMoney(amount || 0)})`, `Donate via SSLCommerz (${fmtMoney(amount || 0)})`)
+                      : tr(`অনুদান জমা দিন (${fmtMoney(amount || 0)})`, `Submit Money Donation (${fmtMoney(amount || 0)})`)
                     : tr("পণ্য অনুদান ও পিকআপ অনুরোধ পাঠান", "Submit Product Donation & Pickup")}
               </span>
             </button>
@@ -446,7 +664,10 @@ export default function DonationPage({ onNotify, onNavigate }) {
                         <strong className="numeric" style={{ fontSize: "0.86rem" }}>{d.reference_code}</strong>
                         <div style={{ fontSize: "0.78rem", color: "var(--color-text-muted)" }}>
                           {d.donation_type === "MONEY"
-                            ? `${fmtMoney(d.amount)} · ${d.purpose}`
+                            ? `${fmtMoney(d.amount)} · ${(() => {
+                                const pm = PURPOSES.find((p) => p.key === d.purpose);
+                                return pm ? (isBn ? pm.bn : pm.en) : d.purpose;
+                              })()}`
                             : `${d.item_title} ×${fmtDigits(d.quantity)}`}
                         </div>
                         <div className="numeric" style={{ fontSize: "0.7rem", color: "var(--color-text-subtle)" }}>

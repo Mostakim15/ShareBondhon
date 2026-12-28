@@ -122,3 +122,33 @@ class Donation(UUIDModel):
 
     def __str__(self):
         return f"{self.reference_code} ({self.donation_type} - {self.status})"
+
+
+class DonationAccount(UUIDModel):
+    """Manager-configured receiving accounts shown to donors for manual donations (bKash/Nagad/Bank/Cash)."""
+
+    class Method(models.TextChoices):
+        BKASH = "BKASH", "bKash"
+        NAGAD = "NAGAD", "Nagad"
+        BANK = "BANK", "Bank Transfer"
+        CASH = "CASH", "Cash / Handover"
+
+    method = models.CharField(max_length=20, choices=Method.choices, db_index=True)
+    account_title = models.CharField(max_length=150)
+    account_number = models.CharField(max_length=100, blank=True, default="")
+    account_type = models.CharField(max_length=40, blank=True, default="Personal")
+    bank_name = models.CharField(max_length=120, blank=True, default="")
+    branch_name = models.CharField(max_length=120, blank=True, default="")
+    routing_number = models.CharField(max_length=60, blank=True, default="")
+    instructions = models.TextField(blank=True, default="")
+    is_active = models.BooleanField(default=True, db_index=True)
+    display_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "donation_accounts"
+        ordering = ["display_order", "method", "-created_at"]
+
+    def __str__(self):
+        return f"{self.method} — {self.account_title} ({self.account_number})"

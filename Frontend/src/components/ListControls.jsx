@@ -36,7 +36,7 @@ export function useListLimits(initial = INITIAL_LIST_LIMIT) {
 
 export function SearchInput({ value, onChange, placeholder, style }) {
   return (
-    <div style={{ position: "relative", minWidth: 210, flex: "0 1 260px", ...style }}>
+    <div style={{ position: "relative", minWidth: 0, width: "100%", maxWidth: 280, flex: "1 1 200px", ...style }}>
       <Search
         size={14}
         style={{

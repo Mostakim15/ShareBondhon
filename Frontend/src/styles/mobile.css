@@ -548,3 +548,162 @@
     line-height: 1;
   }
 }
+
+/* ============================================================================
+   Pre-Deploy Small Display Hardening (<= 768px & <= 420px)
+   Ensures zero horizontal overflow on 320px–430px phones while keeping
+   sticky header/filter bars intact (overflow-x: clip).
+   ============================================================================ */
+html,
+body,
+.app-shell {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+@media (max-width: 768px) {
+  .form-grid,
+  .form-grid-3,
+  .detail-grid,
+  .fulfillment-grid,
+  .cart-page-grid,
+  .product-detail-grid,
+  .mission-grid,
+  .auth-role-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .panel-card input[type="search"],
+  .panel-card input[type="text"],
+  .panel-card input[type="email"],
+  .panel-card input[type="number"],
+  .panel-card select,
+  .panel-card textarea {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .panel-card form input[type="search"],
+  .panel-card > div > input[type="search"] {
+    width: 100% !important;
+  }
+
+  .panel-header {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 10px;
+  }
+
+  .panel-title {
+    font-size: 1.3rem !important;
+  }
+
+  .kyc-tier-card {
+    padding: 15px 14px;
+    gap: 10px;
+  }
+
+  .sb-loader--sm {
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+  }
+
+  .list-row-card {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table {
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .container {
+    padding: 0 10px;
+  }
+
+  .header-inner {
+    gap: 6px;
+  }
+
+  .sb-logo-img--header {
+    height: 33px !important;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+
+  .lang-toggle {
+    height: 31px;
+  }
+
+  .lang-toggle button {
+    padding: 0 6px;
+    font-size: 0.7rem;
+  }
+
+  .header-actions .icon-btn {
+    height: 31px;
+    padding: 0 7px;
+    font-size: 0.72rem;
+  }
+
+  .header-actions .nav-pill {
+    height: 31px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+
+  .header-actions .btn-primary {
+    height: 31px !important;
+    padding: 0 9px !important;
+    font-size: 0.72rem;
+  }
+
+  .product-grid {
+    gap: 8px;
+  }
+
+  .product-body {
+    padding: 8px;
+  }
+
+  .price-current {
+    font-size: 0.94rem;
+  }
+
+  .meta-chip {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hero-actions {
+    flex-direction: column;
+  }
+
+  .btn-cta,
+  .btn-ghost-light {
+    width: 100%;
+  }
+
+  .kpi-value {
+    font-size: 1.08rem;
+  }
+
+  .sb-loader-stage {
+    width: 248px;
+    height: 106px;
+  }
+}

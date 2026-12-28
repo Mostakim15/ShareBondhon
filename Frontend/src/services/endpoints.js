@@ -331,6 +331,17 @@ export const dashboardApi = {
   offers: () => apiRequest("/dashboard/offers/", { auth: false }),
   submitDonation: (data) =>
     apiRequest("/dashboard/donations/", { method: "POST", body: data }),
+  initDonationSsl: (data) =>
+    apiRequest("/dashboard/donations/sslcommerz/init/", { method: "POST", body: data }),
+  donationAccounts: (method = "") =>
+    apiRequest(`/dashboard/donation-accounts/${method ? `?method=${encodeURIComponent(method)}` : ""}`, { auth: false }),
+  manageDonationAccounts: () => apiRequest("/dashboard/manage/donation-accounts/"),
+  createDonationAccount: (data) =>
+    apiRequest("/dashboard/manage/donation-accounts/", { method: "POST", body: data }),
+  updateDonationAccount: (id, data) =>
+    apiRequest(`/dashboard/manage/donation-accounts/${id}/`, { method: "PATCH", body: data }),
+  deleteDonationAccount: (id) =>
+    apiRequest(`/dashboard/manage/donation-accounts/${id}/`, { method: "DELETE" }),
   myDonations: () => apiRequest("/dashboard/donations/my/"),
   manageDonations: (params = {}) => {
     const qs = new URLSearchParams(

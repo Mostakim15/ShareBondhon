@@ -144,3 +144,71 @@ def sanitize_gateway_response(data: dict) -> dict:
     """Strip sensitive fields before persisting gateway JSON into database."""
     blocked = {"store_passwd", "store_id", "verify_sign", "verify_key"}
     return {k: v for k, v in (data or {}).items() if k not in blocked}
+
+
+def create_donation_session(*, donation, email: str, tran_id: str, backend_url: str | None = None) -> dict:
+    """Create a hosted SSLCommerz v4 checkout session for a money donation."""
+    if not is_configured():
+        raise SSLCommerzError(
+            "SSLCommerz credentials are not configured. Set SSLCOMMERZ_STORE_ID and "
+            "SSLCOMMERZ_STORE_PASS in .env."
+        )
+
+    base = (backend_url or settings.BACKEND_URL).rstrip("/")
+    payload = {
+        "store_id": settings.SSLCOMMERZ_STORE_ID,
+        "store_passwd": settings.SSLCOMMERZ_STORE_PASS,
+        "total_amount": f"{Decimal(donation.amount):.2f}",
+        "currency": "BDT",
+        "tran_id": tran_id,
+        "success_url": f"{base}/api/v1/dashboard/donations/sslcommerz/success/",
+        "fail_url": f"{base}/api/v1/dashboard/donations/sslcommerz/fail/",
+        "cancel_url": f"{base}/api/v1/dashboard/donations/sslcommerz/cancel/",
+        "ipn_url": f"{base}/api/v1/dashboard/donations/sslcommerz/ipn/",
+        "cus_name": str(donation.donor_name or "ShareBondhon Donor")[:50],
+        "cus_email": str(email or "donor@sharebondhon.test")[:50],
+        "cus_add1": "Dhaka",
+        "cus_city": "Dhaka",
+        "cus_postcode": "1000",
+        "cus_country": "Bangladesh",
+        "cus_phone": str(donation.phone or "01700000000")[:20],
+        "shipping_method": "NO",
+        "product_name": f"ShareBondhon Donation {donation.reference_code} ({donation.purpose})"[:250],
+        "product_category": "Donation",
+        "product_profile": "non-physical-goods",
+        "value_a": str(donation.id),
+        "value_b": "DONATION",
+    }
+
+    url = f"{settings.SSLCOMMERZ_BASE_URL}/gwprocess/v4/api.php"
+    encoded = urllib.parse.urlencode(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=encoded,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "User-Agent": "ShareBondhon-Django/1.0",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw_body = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")
+        raise SSLCommerzError(f"SSLCommerz HTTP {exc.code}: {body[:200]}") from exc
+    except urllib.error.URLError as exc:
+        raise SSLCommerzError(f"Could not reach SSLCommerz gateway: {exc.reason}") from exc
+
+    try:
+        data = json.loads(raw_body)
+    except json.JSONDecodeError as exc:
+        raise SSLCommerzError("SSLCommerz returned an invalid JSON response.") from exc
+
+    if data.get("status") != "SUCCESS" or not data.get("GatewayPageURL"):
+        reason = data.get("failedreason") or data.get("status") or "Unknown gateway error"
+        raise SSLCommerzError(f"SSLCommerz session failed: {reason}")
+
+    return data

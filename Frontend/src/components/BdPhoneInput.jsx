@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { useLang } from "../context/LanguageContext";
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 export const BD_PHONE_RE = /^01[3-9]\d{8}$/;
@@ -58,6 +59,8 @@ export default function BdPhoneInput({
   name,
   id,
 }) {
+  const { lang } = useLang();
+  const isBn = lang === "bn";
   const [touched, setTouched] = useState(false);
   const normalized = normalizeBdPhoneInput(value);
   const valid = BD_PHONE_RE.test(normalized);
@@ -71,7 +74,7 @@ export default function BdPhoneInput({
   return (
     <div className="bd-phone-field" style={style}>
       <div className={`bd-phone-wrap ${showError ? "is-error" : ""} ${valid ? "is-valid" : ""}`}>
-        <span className="bd-phone-prefix" title="Bangladesh (+880)">
+        <span className="bd-phone-prefix" title={isBn ? "বাংলাদেশ (+৮৮০)" : "Bangladesh (+880)"}>
           <BangladeshFlagIcon />
         </span>
         <input
@@ -96,13 +99,15 @@ export default function BdPhoneInput({
           <CheckCircle2
             size={15}
             className="bd-phone-check"
-            aria-label="Valid Bangladeshi number"
+            aria-label={isBn ? "সঠিক বাংলাদেশি নম্বর" : "Valid Bangladeshi number"}
           />
         )}
       </div>
       {showError && (
         <span className="bd-phone-hint">
-          013–019 দিয়ে শুরু ১১ ডিজিটের নম্বর দিন (যেমন: 01XXXXXXXXX)
+          {isBn
+            ? "013–019 দিয়ে শুরু ১১ ডিজিটের নম্বর দিন (যেমন: 01XXXXXXXXX)"
+            : "Enter an 11-digit BD number starting with 013–019 (e.g. 01XXXXXXXXX)"}
         </span>
       )}
     </div>
