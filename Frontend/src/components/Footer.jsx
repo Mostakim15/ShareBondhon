@@ -99,10 +99,6 @@ export default function Footer({
               <li>{t.footerPolicy2}</li>
               <li>{t.footerPolicy3}</li>
               <li>{t.footerPolicy4}</li>
-              <li style={{ marginTop: 8, fontSize: "0.8rem", opacity: 0.78 }}>
-                {t.dataSourceLabel}{" "}
-                <strong>{dataSource === "live" ? "Live Django API" : "Demo Catalog"}</strong>
-              </li>
             </ul>
           </div>
         </div>

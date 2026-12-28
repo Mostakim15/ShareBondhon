@@ -69,6 +69,19 @@ function ShareBondhonApp({ showToast, toasts }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [dataSource, setDataSource] = useState("live");
   const [loading, setLoading] = useState(true);
+  const loggedDataSourceRef = useRef("");
+
+  useEffect(() => {
+    if (loading || loggedDataSourceRef.current === dataSource) return;
+    loggedDataSourceRef.current = dataSource;
+    const label =
+      dataSource === "live"
+        ? "Live Django API"
+        : dataSource === "demo"
+          ? "Demo Data"
+          : "API Offline";
+    console.info(`[ShareBondhon] Data source: ${label}`);
+  }, [dataSource, loading]);
 
   const [activeCategory, setActiveCategory] = useState(initialRoute.category || "ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -712,16 +725,6 @@ function ShareBondhonApp({ showToast, toasts }) {
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <span className="source-indicator">
-                      <span className={`source-dot ${dataSource === "live" ? "" : "demo"}`} />
-                      <span>
-                        {dataSource === "live"
-                          ? "Live Django API"
-                          : dataSource === "demo"
-                            ? "Demo Data"
-                            : "API Offline"}
-                      </span>
-                    </span>
                     <select className="sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                       <option value="FEATURED">{t.sortFeatured}</option>
                       <option value="PRICE_ASC">{t.sortLow}</option>
