@@ -89,7 +89,7 @@ const TRANSLATIONS = {
     expiryPrefix: "মেয়াদ:",
     conditionPrefix: "কন্ডিশন:",
     footerDesc:
-      "CSE 3292 প্রজেক্টের অধীনে নির্মিত নিরাপদ ও সাশ্রয়ী মার্কেটপ্লেস। ব্যবহৃত প্রয়োজনীয় পণ্য পুনর্ব্যবহার, সাশ্রয়ী বই এবং অনুমোদিত ওষুধের বিশ্বস্ত ঠিকানা।",
+      "টিম Songrag (Md Mostakim Hossen ও Md Mahadi Hasan) নির্মিত নিরাপদ ও সাশ্রয়ী মার্কেটপ্লেস। ব্যবহৃত প্রয়োজনীয় পণ্য পুনর্ব্যবহার, সাশ্রয়ী বই এবং অনুমোদিত ওষুধের বিশ্বস্ত ঠিকানা।",
     footerCatHeading: "ক্যাটাগরি",
     footerPolicyHeading: "নিরাপত্তা ও নীতিমালা",
     footerPolicy1: "মেয়াদোত্তীর্ণ ওষুধ সম্পূর্ণ নিষিদ্ধ",
@@ -185,7 +185,7 @@ const TRANSLATIONS = {
     expiryPrefix: "Exp:",
     conditionPrefix: "Condition:",
     footerDesc:
-      "A safe and affordable marketplace built under CSE 3292. Combining responsible medicine access, affordable books, clothing, and quality second-hand reuse.",
+      "A safe and affordable marketplace built by Team Songrag (Md Mostakim Hossen & Md Mahadi Hasan). Combining responsible medicine access, affordable books, clothing, and quality second-hand reuse.",
     footerCatHeading: "Categories",
     footerPolicyHeading: "Safety & Policies",
     footerPolicy1: "Zero expired medicines allowed",

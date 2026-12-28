@@ -111,8 +111,8 @@ export default function Footer({
           <span>{t.copyright}</span>
           <span>
             {isBn
-              ? "CSE 3292 প্রজেক্ট · আলিনুর নক্ষত্র · Hind Siliguri · Inter"
-              : "CSE 3292 Project · Alinur Nakkhatra · Hind Siliguri · Inter"}
+              ? "টিম — Songrag · Md Mostakim Hossen ও Md Mahadi Hasan"
+              : "Team — Songrag · Md Mostakim Hossen & Md Mahadi Hasan"}
           </span>
         </div>
       </div>
