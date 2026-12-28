@@ -109,10 +109,25 @@ export default function Footer({
 
         <div className="footer-bottom">
           <span>{t.copyright}</span>
-          <span>
-            {isBn
-              ? "টিম — Songrag · Md Mostakim Hossen ও Md Mahadi Hasan"
-              : "Team — Songrag · Md Mostakim Hossen & Md Mahadi Hasan"}
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span>{isBn ? "টিম Songrag:" : "Team Songrag:"}</span>
+            <a
+              href="https://www.linkedin.com/in/mostakim15"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: "3px" }}
+            >
+              Md Mostakim Hossen
+            </a>
+            <span aria-hidden="true">|</span>
+            <a
+              href="https://www.linkedin.com/in/mahadi-hasan-4259a3338/"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: "3px" }}
+            >
+              Md Mahadi Hasan
+            </a>
           </span>
         </div>
       </div>
