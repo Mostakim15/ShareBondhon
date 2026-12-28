@@ -1,6 +1,7 @@
 // সেলার ও ম্যানেজারের জন্য শেয়ার্ড পেআউট মেথড ফিল্ড ও বিবরণ ভিউ কম্পোনেন্ট
 
 import { Copy, FileText } from "lucide-react";
+import BdPhoneInput from "./BdPhoneInput";
 
 export const EMPTY_PAYOUT_DETAILS = {
   mobile_number: "",
@@ -71,8 +72,13 @@ export function validatePayoutInput({ amount, payment_method, details }, tr) {
       return tr("রাউটিং নম্বর লিখুন।", "Routing number is required.");
     }
   } else {
-    if (!details.mobile_number?.trim()) {
-      return tr(`${method} মোবাইল নম্বর লিখুন।`, `${method} mobile number is required.`);
+    const digits = String(details.mobile_number || "").replace(/\D/g, "");
+    const normalized = digits.startsWith("8801") && digits.length === 13 ? digits.slice(2) : digits;
+    if (!/^01[3-9]\d{8}$/.test(normalized)) {
+      return tr(
+        `সঠিক বাংলাদেশি ${method} নম্বর দিন (01XXXXXXXXX — যেমন 013 থেকে 019)।`,
+        `Enter a valid Bangladeshi ${method} number (01XXXXXXXXX, starting with 013–019).`
+      );
     }
   }
   return null;
@@ -141,11 +147,10 @@ export function PayoutMethodFields({ method, details, onChange, tr }) {
           <div className="form-grid" style={{ gap: 10 }}>
             <div className="form-field" style={{ marginBottom: 8 }}>
               <label>{tr(`${m} মোবাইল নম্বর *`, `${m} Mobile Number *`)}</label>
-              <input
+              <BdPhoneInput
                 required
                 value={details.mobile_number || ""}
-                onChange={set("mobile_number")}
-                placeholder="017XXXXXXXX"
+                onChange={(val) => onChange({ ...details, mobile_number: val })}
               />
             </div>
             <div className="form-field" style={{ marginBottom: 8 }}>

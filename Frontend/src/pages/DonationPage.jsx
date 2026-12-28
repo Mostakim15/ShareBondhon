@@ -8,6 +8,7 @@ import {
   Shirt,
   Sparkles,
 } from "lucide-react";
+import BdPhoneInput from "../components/BdPhoneInput";
 import HeroVideoBackground from "../components/HeroVideoBackground";
 import { useLang } from "../context/LanguageContext";
 
@@ -206,11 +207,10 @@ export default function DonationPage({ onNotify, onNavigate }) {
               </div>
               <div className="form-field">
                 <label>{isBn ? "ফোন নম্বর *" : "Phone *"}</label>
-                <input
+                <BdPhoneInput
                   required
                   value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="017XXXXXXXX"
+                  onChange={(val) => setForm({ ...form, phone: val })}
                 />
               </div>
             </div>

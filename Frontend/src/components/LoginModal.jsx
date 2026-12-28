@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import BdPhoneInput from "./BdPhoneInput";
 import {
   ArrowLeft,
   ArrowRight,
@@ -488,7 +489,7 @@ export default function LoginModal({
               </div>
               <div className="form-field">
                 <label>{isBn ? "ফোন নম্বর" : "Phone number"}</label>
-                <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="017XXXXXXXX" />
+                <BdPhoneInput value={phone} onChange={setPhone} />
               </div>
             </div>
             <div className="form-grid">

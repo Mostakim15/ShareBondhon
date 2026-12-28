@@ -9,6 +9,10 @@ from core.models import UUIDModel
 class SellerProfile(UUIDModel):
     """Seller shop profile mapped to seller_profiles table."""
 
+    class SellerTier(models.TextChoices):
+        PRIMARY = "PRIMARY", "Primary (Individual)"
+        BUSINESS = "BUSINESS", "Business (Shop / Pharmacy)"
+
     class BusinessType(models.TextChoices):
         INDIVIDUAL = "INDIVIDUAL", "Individual"
         SHOP = "SHOP", "Shop"
@@ -33,6 +37,12 @@ class SellerProfile(UUIDModel):
         on_delete=models.SET_NULL,
         related_name="seller_businesses",
     )
+    seller_tier = models.CharField(
+        max_length=20,
+        choices=SellerTier.choices,
+        default=SellerTier.PRIMARY,
+        db_index=True,
+    )
     shop_name = models.CharField(max_length=200)
     shop_slug = models.SlugField(max_length=220, unique=True)
     shop_description = models.TextField(blank=True, default="")
@@ -46,6 +56,41 @@ class SellerProfile(UUIDModel):
         choices=BusinessType.choices,
         default=BusinessType.INDIVIDUAL,
     )
+    # Primary KYC (required for BOTH Primary & Business sellers)
+    nid_number = models.CharField(max_length=32, blank=True, default="")
+    verified_phone = models.CharField(max_length=20, blank=True, default="")
+    nid_front_image = models.FileField(
+        upload_to="sellers/kyc/nid/",
+        null=True,
+        blank=True,
+    )
+    nid_back_image = models.FileField(
+        upload_to="sellers/kyc/nid/",
+        null=True,
+        blank=True,
+    )
+    # Business KYC (only required for BUSINESS sellers)
+    trade_license_number = models.CharField(max_length=80, blank=True, default="")
+    trade_license_file = models.FileField(
+        upload_to="sellers/kyc/business/",
+        null=True,
+        blank=True,
+    )
+    tin_number = models.CharField(max_length=40, blank=True, default="")
+    tin_certificate_file = models.FileField(
+        upload_to="sellers/kyc/business/",
+        null=True,
+        blank=True,
+    )
+    drug_license_number = models.CharField(max_length=80, blank=True, default="")
+    drug_license_file = models.FileField(
+        upload_to="sellers/kyc/business/",
+        null=True,
+        blank=True,
+    )
+    bank_or_mfs_account_name = models.CharField(max_length=120, blank=True, default="")
+    kyc_submitted_at = models.DateTimeField(null=True, blank=True)
+
     seller_status = models.CharField(
         max_length=30,
         choices=Status.choices,
@@ -66,57 +111,152 @@ class SellerProfile(UUIDModel):
         db_table = "seller_profiles"
         ordering = ["-applied_at"]
 
-    def get_profile_completion(self) -> dict:
-        """Compute deterministic seller profile completion percentage (0..100)."""
-        has_docs = (
-            self.documents.exists()
-            if self.pk
-            else False
+    @property
+    def is_business_tier(self) -> bool:
+        return self.seller_tier == self.SellerTier.BUSINESS or self.business_type in (
+            self.BusinessType.SHOP,
+            self.BusinessType.PHARMACY,
+            self.BusinessType.ORGANIZATION,
         )
-        checks = [
-            {
-                "key": "shop_name",
-                "weight": 15,
-                "completed": bool((self.shop_name or "").strip()),
-                "label_en": "Shop name",
-                "label_bn": "দোকানের নাম",
-            },
-            {
-                "key": "shop_description",
-                "weight": 15,
-                "completed": bool((self.shop_description or "").strip()),
-                "label_en": "Shop description",
-                "label_bn": "দোকানের বিবরণ",
-            },
-            {
-                "key": "business_type",
-                "weight": 10,
-                "completed": bool(self.business_type),
-                "label_en": "Business type",
-                "label_bn": "ব্যবসার ধরণ",
-            },
-            {
-                "key": "business_address",
-                "weight": 20,
-                "completed": bool(self.business_address_id),
-                "label_en": "Business address",
-                "label_bn": "ব্যবসার ঠিকানা",
-            },
-            {
-                "key": "profile_image",
-                "weight": 20,
-                "completed": bool(self.profile_image),
-                "label_en": "Shop / profile photo",
-                "label_bn": "প্রোফাইল / শপের ছবি",
-            },
-            {
-                "key": "documents",
-                "weight": 20,
-                "completed": has_docs,
-                "label_en": "Verification document (KYC)",
-                "label_bn": "ভেরিফিকেশন ডকুমেন্ট (KYC)",
-            },
-        ]
+
+    def get_kyc_missing_items(self) -> list[dict]:
+        """Return list of required KYC fields missing before review submission."""
+        missing = []
+        if not self.business_address_id:
+            missing.append({"key": "business_address", "label_en": "Pickup address", "label_bn": "পিকআপ ঠিকানা"})
+        if not (self.nid_number or "").strip():
+            missing.append({"key": "nid_number", "label_en": "NID number", "label_bn": "NID নম্বর"})
+        if not (self.verified_phone or "").strip():
+            missing.append({"key": "verified_phone", "label_en": "NID-verified phone number", "label_bn": "NID ভেরিফায়েড ফোন নম্বর"})
+        if not self.nid_front_image:
+            missing.append({"key": "nid_front_image", "label_en": "NID front photo", "label_bn": "NID সামনের ছবি"})
+        if not self.nid_back_image:
+            missing.append({"key": "nid_back_image", "label_en": "NID back photo", "label_bn": "NID পেছনের ছবি"})
+
+        if self.is_business_tier:
+            if not (self.trade_license_number or "").strip():
+                missing.append({"key": "trade_license_number", "label_en": "Trade license number", "label_bn": "ট্রেড লাইসেন্স নম্বর"})
+            if not self.trade_license_file:
+                missing.append({"key": "trade_license_file", "label_en": "Trade license document", "label_bn": "ট্রেড লাইসেন্স ফাইল/ছবি"})
+            if self.business_type == self.BusinessType.PHARMACY:
+                if not (self.drug_license_number or "").strip():
+                    missing.append({"key": "drug_license_number", "label_en": "Drug license number", "label_bn": "ড্রাগ লাইসেন্স নম্বর"})
+                if not self.drug_license_file:
+                    missing.append({"key": "drug_license_file", "label_en": "Drug license document", "label_bn": "ড্রাগ লাইসেন্স ফাইল/ছবি"})
+        return missing
+
+    def get_profile_completion(self) -> dict:
+        """Compute tier-aware seller profile & KYC completion percentage (0..100)."""
+        if self.is_business_tier:
+            checks = [
+                {
+                    "key": "shop_basics",
+                    "weight": 10,
+                    "completed": bool((self.shop_name or "").strip()),
+                    "label_en": "Shop name",
+                    "label_bn": "দোকানের নাম",
+                },
+                {
+                    "key": "business_address",
+                    "weight": 15,
+                    "completed": bool(self.business_address_id),
+                    "label_en": "Pickup / shop address",
+                    "label_bn": "দোকান / পিকআপ ঠিকানা",
+                },
+                {
+                    "key": "profile_image",
+                    "weight": 10,
+                    "completed": bool(self.profile_image),
+                    "label_en": "Shop logo / photo",
+                    "label_bn": "দোকানের ছবি / লোগো",
+                },
+                {
+                    "key": "nid_info",
+                    "weight": 15,
+                    "completed": bool((self.nid_number or "").strip() and (self.verified_phone or "").strip()),
+                    "label_en": "NID number & verified phone",
+                    "label_bn": "NID নম্বর ও ভেরিফায়েড ফোন",
+                },
+                {
+                    "key": "nid_photos",
+                    "weight": 15,
+                    "completed": bool(self.nid_front_image and self.nid_back_image),
+                    "label_en": "NID front & back photos",
+                    "label_bn": "NID সামনে ও পেছনের ছবি",
+                },
+                {
+                    "key": "trade_license",
+                    "weight": 20,
+                    "completed": bool((self.trade_license_number or "").strip() and self.trade_license_file),
+                    "label_en": "Trade license number & file",
+                    "label_bn": "ট্রেড লাইসেন্স নম্বর ও ফাইল",
+                },
+                {
+                    "key": "secondary_license",
+                    "weight": 15,
+                    "completed": (
+                        bool((self.drug_license_number or "").strip() and self.drug_license_file)
+                        if self.business_type == self.BusinessType.PHARMACY
+                        else bool((self.tin_number or "").strip() or self.tin_certificate_file)
+                    ),
+                    "label_en": (
+                        "Drug license number & file"
+                        if self.business_type == self.BusinessType.PHARMACY
+                        else "TIN number or certificate"
+                    ),
+                    "label_bn": (
+                        "ড্রাগ লাইসেন্স নম্বর ও ফাইল"
+                        if self.business_type == self.BusinessType.PHARMACY
+                        else "TIN নম্বর বা সার্টিফিকেট"
+                    ),
+                },
+            ]
+        else:
+            # Lightweight Primary Seller KYC (for everyday users selling personal/home items)
+            checks = [
+                {
+                    "key": "shop_name",
+                    "weight": 10,
+                    "completed": bool((self.shop_name or "").strip()),
+                    "label_en": "Seller display name",
+                    "label_bn": "বিক্রেতার নাম",
+                },
+                {
+                    "key": "business_address",
+                    "weight": 20,
+                    "completed": bool(self.business_address_id),
+                    "label_en": "Pickup address",
+                    "label_bn": "পিকআপ ঠিকানা",
+                },
+                {
+                    "key": "nid_number",
+                    "weight": 15,
+                    "completed": bool((self.nid_number or "").strip()),
+                    "label_en": "NID number",
+                    "label_bn": "NID নম্বর",
+                },
+                {
+                    "key": "verified_phone",
+                    "weight": 15,
+                    "completed": bool((self.verified_phone or "").strip()),
+                    "label_en": "NID-verified phone number",
+                    "label_bn": "NID ভেরিফায়েড ফোন নম্বর",
+                },
+                {
+                    "key": "nid_front_image",
+                    "weight": 20,
+                    "completed": bool(self.nid_front_image),
+                    "label_en": "NID front photo",
+                    "label_bn": "NID সামনের ছবি",
+                },
+                {
+                    "key": "nid_back_image",
+                    "weight": 20,
+                    "completed": bool(self.nid_back_image),
+                    "label_en": "NID back photo",
+                    "label_bn": "NID পেছনের ছবি",
+                },
+            ]
         pct = sum(item["weight"] for item in checks if item["completed"])
         done_count = sum(1 for item in checks if item["completed"])
         return {
@@ -124,6 +264,7 @@ class SellerProfile(UUIDModel):
             "completed_count": done_count,
             "total_count": len(checks),
             "is_complete": pct == 100,
+            "tier": self.SellerTier.BUSINESS if self.is_business_tier else self.SellerTier.PRIMARY,
             "checklist": checks,
         }
 
@@ -136,6 +277,8 @@ class SellerDocument(UUIDModel):
 
     class DocumentType(models.TextChoices):
         NID = "NID", "National ID"
+        NID_FRONT = "NID_FRONT", "NID Front Photo"
+        NID_BACK = "NID_BACK", "NID Back Photo"
         TRADE_LICENSE = "TRADE_LICENSE", "Trade License"
         DRUG_LICENSE = "DRUG_LICENSE", "Drug License"
         TIN = "TIN", "TIN Certificate"
@@ -159,8 +302,10 @@ class SellerDocument(UUIDModel):
         related_name="verified_seller_documents",
     )
     document_type = models.CharField(max_length=40, choices=DocumentType.choices)
-    private_file_key = models.TextField()
+    file = models.FileField(upload_to="sellers/kyc/docs/", null=True, blank=True)
+    private_file_key = models.TextField(blank=True, default="")
     document_number_masked = models.CharField(max_length=80, blank=True, default="")
+    rejection_reason = models.TextField(blank=True, default="")
     status = models.CharField(
         max_length=20,
         choices=Status.choices,

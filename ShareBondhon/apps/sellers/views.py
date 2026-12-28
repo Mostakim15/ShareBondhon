@@ -1,8 +1,11 @@
 from decimal import Decimal
+import os
 
 from django.db.models import Count, ProtectedError, Q, Sum
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -16,12 +19,14 @@ from apps.sellers.models import (
 from apps.sellers.serializers import (
     SellerApplySerializer,
     SellerDecisionSerializer,
+    SellerDocumentDecisionSerializer,
     SellerDocumentSerializer,
     SellerProfileSerializer,
     SellerStatusHistorySerializer,
     SellerVerificationSerializer,
     SellerWarningCreateSerializer,
     SellerWarningSerializer,
+    mask_nid,
 )
 from apps.sellers.services import issue_seller_warning, transition_seller_status
 from core.permissions import IsManagerOrAdmin, IsSeller, IsVerifiedActive
@@ -76,6 +81,8 @@ class SellerMeView(APIView):
 
 MAX_AVATAR_BYTES = 4 * 1024 * 1024  # 4 MB
 ALLOWED_AVATAR_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_KYC_BYTES = 5 * 1024 * 1024  # 5 MB
+ALLOWED_KYC_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
 
 
 def _detect_image_type(head: bytes) -> bool:
@@ -86,6 +93,23 @@ def _detect_image_type(head: bytes) -> bool:
     if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
         return True  # WEBP
     return False
+
+
+def _validate_kyc_file(upload) -> str | None:
+    if upload.size > MAX_KYC_BYTES:
+        return "KYC file size must be 5 MB or less."
+    ext = os.path.splitext(upload.name or "")[1].lower()
+    if ext not in ALLOWED_KYC_EXTS:
+        return "Only JPG, PNG, WEBP, or PDF files are allowed."
+    head = upload.read(16)
+    upload.seek(0)
+    if ext == ".pdf":
+        if not head.startswith(b"%PDF-"):
+            return "File content is not a valid PDF document."
+        return None
+    if not _detect_image_type(head):
+        return "File content is not a valid JPG, PNG, or WEBP image."
+    return None
 
 
 class SellerAvatarUploadView(APIView):
@@ -136,12 +160,218 @@ class SellerAvatarUploadView(APIView):
 class SellerDocumentListCreateView(generics.ListCreateAPIView):
     serializer_class = SellerDocumentSerializer
     permission_classes = [IsSeller]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
         return SellerDocument.objects.filter(seller=self.request.user.seller_profile)
 
     def perform_create(self, serializer):
-        serializer.save(seller=self.request.user.seller_profile)
+        upload = self.request.FILES.get("file")
+        if upload:
+            err = _validate_kyc_file(upload)
+            if err:
+                from rest_framework.exceptions import ValidationError as DRFValidationError
+                raise DRFValidationError({"file": err})
+        key = serializer.validated_data.get("private_file_key") or (
+            upload.name if upload else ""
+        )
+        serializer.save(seller=self.request.user.seller_profile, private_file_key=key)
+
+
+class SellerKYCUploadView(APIView):
+    """Upload Primary (NID front/back) or Business (Trade/TIN/Drug License) KYC files."""
+
+    permission_classes = [IsSeller]
+    parser_classes = [MultiPartParser, FormParser]
+
+    FIELD_DOC_MAP = {
+        "nid_front_image": SellerDocument.DocumentType.NID_FRONT,
+        "nid_back_image": SellerDocument.DocumentType.NID_BACK,
+        "trade_license_file": SellerDocument.DocumentType.TRADE_LICENSE,
+        "tin_certificate_file": SellerDocument.DocumentType.TIN,
+        "drug_license_file": SellerDocument.DocumentType.DRUG_LICENSE,
+    }
+
+    @extend_schema(tags=["Sellers"], summary="Upload seller KYC images/PDFs (NID & business licenses)")
+    def post(self, request):
+        seller = request.user.seller_profile
+        updated_fields = []
+        errors = {}
+
+        for field_name, doc_type in self.FIELD_DOC_MAP.items():
+            upload = request.FILES.get(field_name)
+            if not upload:
+                continue
+            err = _validate_kyc_file(upload)
+            if err:
+                errors[field_name] = err
+                continue
+            if field_name in ("nid_front_image", "nid_back_image"):
+                ext = os.path.splitext(upload.name or "")[1].lower()
+                if ext == ".pdf":
+                    errors[field_name] = "NID photos must be JPG, PNG, or WEBP images."
+                    continue
+
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+        for field_name, doc_type in self.FIELD_DOC_MAP.items():
+            upload = request.FILES.get(field_name)
+            if not upload:
+                continue
+            old_file = getattr(seller, field_name)
+            if old_file:
+                old_file.delete(save=False)
+            setattr(seller, field_name, upload)
+            updated_fields.append(field_name)
+
+            masked = ""
+            if doc_type in (SellerDocument.DocumentType.NID_FRONT, SellerDocument.DocumentType.NID_BACK):
+                masked = mask_nid(seller.nid_number)
+            elif doc_type == SellerDocument.DocumentType.TRADE_LICENSE:
+                masked = seller.trade_license_number
+            elif doc_type == SellerDocument.DocumentType.TIN:
+                masked = seller.tin_number
+            elif doc_type == SellerDocument.DocumentType.DRUG_LICENSE:
+                masked = seller.drug_license_number
+
+            SellerDocument.objects.create(
+                seller=seller,
+                document_type=doc_type,
+                file=getattr(seller, field_name),
+                private_file_key=getattr(seller, field_name).name,
+                document_number_masked=masked[:80],
+                status=SellerDocument.Status.PENDING,
+            )
+
+        if not updated_fields:
+            return Response(
+                {"detail": "Please attach at least one KYC file."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        seller.save(update_fields=updated_fields)
+        return Response(
+            SellerProfileSerializer(seller, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class SellerKYCSubmitView(APIView):
+    """Validate tier-specific KYC completeness and submit for manager verification."""
+
+    permission_classes = [IsSeller]
+
+    @extend_schema(tags=["Sellers"], summary="Submit completed Primary/Business KYC for review")
+    def post(self, request):
+        from apps.notifications.services import create_notification
+        from django.contrib.auth import get_user_model
+
+        seller = request.user.seller_profile
+        missing = seller.get_kyc_missing_items()
+        if missing:
+            return Response(
+                {
+                    "detail": "Please complete all required KYC fields before submitting.",
+                    "missing": missing,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        vtype = "BUSINESS_KYC" if seller.is_business_tier else "PRIMARY_KYC"
+        now = timezone.now()
+        seller.kyc_submitted_at = now
+        seller.save(update_fields=["kyc_submitted_at"])
+
+        verification, created = SellerVerification.objects.update_or_create(
+            seller=seller,
+            verification_type=vtype,
+            status=SellerVerification.Status.PENDING,
+            defaults={"review_notes": f"Submitted {vtype} for manager review."},
+        )
+        SellerStatusHistory.objects.create(
+            seller=seller,
+            changed_by=request.user,
+            old_status=seller.seller_status,
+            new_status=seller.seller_status,
+            reason=f"{vtype} submitted for verification.",
+        )
+
+        # Notify managers
+        User = get_user_model()
+        managers = User.objects.filter(
+            Q(manager_profile__isnull=False) | Q(is_superuser=True)
+        ).distinct()
+        for mgr in managers[:10]:
+            create_notification(
+                user=mgr,
+                title=f"New {vtype}: {seller.shop_name}",
+                message=f"{seller.shop_name} submitted {vtype} for approval.",
+                notification_type="SELLER_STATUS",
+            )
+
+        return Response(
+            {
+                "message": "KYC submitted for manager review.",
+                "verification": SellerVerificationSerializer(verification).data,
+                "seller": SellerProfileSerializer(seller, context={"request": request}).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ManagerDocumentDecisionView(APIView):
+    """Allow manager/admin to verify or reject an individual seller KYC document."""
+
+    permission_classes = [IsManagerOrAdmin]
+
+    @extend_schema(
+        tags=["Sellers"],
+        summary="Verify or reject a seller KYC document (manager/admin)",
+        request=SellerDocumentDecisionSerializer,
+        responses={200: SellerDocumentSerializer},
+    )
+    def patch(self, request, pk, doc_id):
+        from apps.audit_logs.services import log_audit_event
+        from apps.notifications.services import create_notification
+
+        doc = SellerDocument.objects.select_related("seller", "seller__user").filter(
+            seller_id=pk, pk=doc_id
+        ).first()
+        if not doc:
+            return Response({"detail": "Document not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = SellerDocumentDecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_status = serializer.validated_data["status"]
+        reason = serializer.validated_data.get("rejection_reason", "").strip()
+        if new_status == SellerDocument.Status.REJECTED and not reason:
+            return Response(
+                {"rejection_reason": "Please provide a reason for rejecting this document."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        old_status = doc.status
+        doc.status = new_status
+        doc.rejection_reason = reason if new_status == SellerDocument.Status.REJECTED else ""
+        doc.verified_by = getattr(request.user, "manager_profile", None)
+        doc.verified_at = timezone.now()
+        doc.save(update_fields=["status", "rejection_reason", "verified_by", "verified_at"])
+
+        log_audit_event(
+            actor=request.user,
+            action=f"SELLER_DOC_{new_status}",
+            target_type="SellerDocument",
+            target_id=str(doc.id),
+            old_values={"status": old_status},
+            new_values={"status": new_status, "document_type": doc.document_type, "reason": reason},
+        )
+        create_notification(
+            user=doc.seller.user,
+            title=f"KYC document {new_status.lower()}: {doc.document_type}",
+            message=reason or f"Your {doc.document_type} document has been {new_status.lower()}.",
+            notification_type="SELLER_STATUS",
+        )
+        return Response(SellerDocumentSerializer(doc, context={"request": request}).data)
 
 
 class SellerVerificationListCreateView(generics.ListCreateAPIView):
@@ -166,6 +396,12 @@ class SellerMyHistoryView(generics.ListAPIView):
 class ManagerSellerListView(generics.ListAPIView):
     serializer_class = SellerProfileSerializer
     permission_classes = [IsManagerOrAdmin]
+
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        # Keep raw NID & sensitive KYC URLs redacted on list view; show full details on detail view only
+        ctx["redact_kyc"] = True
+        return ctx
 
     @extend_schema(
         tags=["Sellers"],
@@ -223,7 +459,9 @@ class ManagerSellerDetailView(APIView):
         data["business_address_details"] = (
             seller.business_address.to_snapshot() if seller.business_address else None
         )
-        data["documents"] = SellerDocumentSerializer(seller.documents.all(), many=True).data
+        data["documents"] = SellerDocumentSerializer(
+            seller.documents.all(), many=True, context={"request": request}
+        ).data
         data["verifications"] = SellerVerificationSerializer(
             seller.verifications.all(), many=True
         ).data

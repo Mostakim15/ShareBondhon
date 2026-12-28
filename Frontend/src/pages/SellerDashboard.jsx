@@ -30,7 +30,9 @@ import {
   buildPayoutFormData,
   validatePayoutInput,
 } from "../components/PayoutFields";
+import BdPhoneInput from "../components/BdPhoneInput";
 import ProductImageSlots from "../components/ProductImageSlots";
+import SellerKycPanel from "../components/SellerKycPanel";
 import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { useLang } from "../context/LanguageContext";
 import { unwrapList } from "../services/apiClient";
@@ -114,6 +116,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
   const [tab, setTab] = useState("products");
   const [editingProfile, setEditingProfile] = useState(false);
   const [showAddProduct, setShowAddProduct] = useState(false);
+  const [showKycModal, setShowKycModal] = useState(false);
   const [walletFilter, setWalletFilter] = useState("ALL"); // ALL | WITHDRAW | ADD
   const [warningSearch, setWarningSearch] = useState("");
   const [docSearch, setDocSearch] = useState("");
@@ -326,8 +329,8 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
     }
   };
 
-  const handleCreateProduct = async (e) => {
-    e.preventDefault();
+  const handleCreateProduct = async (e, submitAfter = false) => {
+    e?.preventDefault?.();
     if (!seller?.business_address) {
       onNotify(
         tr(
@@ -339,6 +342,25 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
       setTab("overview");
       setEditingProfile(true);
       setShowPickupForm(true);
+      return;
+    }
+    const kycMissing = seller?.kyc_missing || [];
+    if (submitAfter && kycMissing.length > 0) {
+      onNotify(
+        tr(
+          "পণ্য অনুমোদনের জন্য আবেদন করতে প্রথমে সম্পূর্ণ KYC তথ্য পূরণ করুন।",
+          "Please complete all required KYC fields before submitting products for approval."
+        ),
+        "info"
+      );
+      setShowKycModal(true);
+      return;
+    }
+    if (!prodForm.title.trim() || !prodForm.price || Number(prodForm.price) <= 0 || !prodForm.subcategory) {
+      onNotify(
+        tr("পণ্যের নাম, সাব-ক্যাটাগরি ও সঠিক দাম পূরণ করুন।", "Please enter product title, subcategory, and a valid price."),
+        "info"
+      );
       return;
     }
     const payload = {
@@ -387,23 +409,43 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
           );
         }
       }
+      let submittedOk = false;
+      if (submitAfter) {
+        try {
+          await productsApi.submit(created.id);
+          submittedOk = true;
+        } catch (subErr) {
+          onNotify(subErr.message, "info");
+          if (subErr.data?.kyc_required) setShowKycModal(true);
+        }
+      }
       Object.values(slotFiles).forEach((s) => URL.revokeObjectURL(s.previewUrl));
       setSlotFiles({});
       setProdForm((prev) => ({ ...prev, title: "", description: "", price: "", brand: "" }));
       setShowAddProduct(false);
       await loadData();
-      onNotify(
-        uploadedCount > 0
-          ? tr(
-              `পণ্য ও ${fmtDigits(uploadedCount)}টি ছবি তৈরি হয়েছে! এখন 'রিভিউতে পাঠান' ক্লিক করুন।`,
-              `Product and ${uploadedCount} photo(s) created! Now click 'Submit for Review'.`
-            )
-          : tr(
-              "পণ্য ড্রাফট হিসেবে তৈরি হয়েছে! চাইলে তালিকা থেকে ছবি যোগ করে 'রিভিউতে পাঠান' ক্লিক করুন।",
-              "Product saved as draft! Add photos from the list and click 'Submit for Review'."
-            ),
-        "success"
-      );
+      if (submittedOk) {
+        onNotify(
+          tr(
+            `পণ্য তৈরি হয়েছে এবং ম্যানেজার অনুমোদনের জন্য জমা দেওয়া হয়েছে! (${fmtDigits(uploadedCount)}টি ছবি)`,
+            `Product created & submitted for manager approval! (${uploadedCount} photo(s))`
+          ),
+          "success"
+        );
+      } else {
+        onNotify(
+          uploadedCount > 0
+            ? tr(
+                `পণ্য ও ${fmtDigits(uploadedCount)}টি ছবি ড্রাফট হিসেবে সংরক্ষিত হয়েছে! KYC সম্পূর্ণ করে 'রিভিউতে পাঠান' ক্লিক করুন।`,
+                `Product and ${uploadedCount} photo(s) saved as draft! Complete KYC to submit for review.`
+              )
+            : tr(
+                "পণ্য ড্রাফট হিসেবে তৈরি হয়েছে! KYC সম্পূর্ণ করে 'রিভিউতে পাঠান' ক্লিক করুন।",
+                "Product saved as draft! Complete KYC to submit for review."
+              ),
+          "success"
+        );
+      }
     } catch (err) {
       onNotify(err.message, "info");
     }
@@ -1005,7 +1047,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                             </div>
                             <div className="form-field" style={{ marginBottom: 0 }}>
                               <label style={{ fontSize: "0.76rem" }}>{tr("পিকআপ ফোন *", "Pickup Phone *")}</label>
-                              <input value={pickupForm.phone} onChange={(e) => setPickupForm({ ...pickupForm, phone: e.target.value })} placeholder="017XXXXXXXX" />
+                              <BdPhoneInput value={pickupForm.phone} onChange={(val) => setPickupForm({ ...pickupForm, phone: val })} />
                             </div>
                           </div>
                           <div className="form-grid" style={{ marginBottom: 8 }}>
@@ -1040,74 +1082,12 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                 )}
               </div>
 
-              <div className="panel-card">
-                <h3><FileText size={16} /> {tr("ভেরিফিকেশন ডকুমেন্ট", "Verification Documents")}</h3>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    try {
-                      await sellersApi.addDocument(docForm);
-                      setDocForm({ ...docForm, private_file_key: "", document_number_masked: "" });
-                      loadData();
-                      onNotify(tr("ডকুমেন্ট রেফারেন্স যোগ হয়েছে!", "Document reference added!"), "success");
-                    } catch (err) {
-                      onNotify(err.message, "info");
-                    }
-                  }}
-                  style={{ marginBottom: 14 }}
-                >
-                  <div className="form-field">
-                    <label>{tr("ধরণ", "Document Type")}</label>
-                    <select value={docForm.document_type} onChange={(e) => setDocForm({ ...docForm, document_type: e.target.value })}>
-                      <option value="TRADE_LICENSE">Trade License</option>
-                      <option value="DRUG_LICENSE">Drug License</option>
-                      <option value="NID">NID</option>
-                      <option value="TIN">TIN</option>
-                    </select>
-                  </div>
-                  <div className="form-field">
-                    <label>{tr("ফাইল কী (e.g. kyc/shop/license.pdf)", "File Key (e.g. kyc/shop/license.pdf)")}</label>
-                    <input required value={docForm.private_file_key} onChange={(e) => setDocForm({ ...docForm, private_file_key: e.target.value })} />
-                  </div>
-                  <div className="form-field">
-                    <label>{tr("মাস্কড নম্বর", "Masked Number")}</label>
-                    <input value={docForm.document_number_masked} onChange={(e) => setDocForm({ ...docForm, document_number_masked: e.target.value })} placeholder="TL-****-1234" />
-                  </div>
-                  <button type="submit" className="btn-primary">{tr("জমা দিন", "Submit")}</button>
-                </form>
-                {docs.length > 0 && (() => {
-                  const filteredDocs = docs.filter((d) =>
-                    matchSearch(docSearch, [d.document_type, d.document_number_masked, d.status])
-                  );
-                  const docLimit = getLimit("docs");
-                  return (
-                    <>
-                      <div style={{ marginBottom: 8 }}>
-                        <SearchInput
-                          value={docSearch}
-                          onChange={setDocSearch}
-                          placeholder={tr("ডকুমেন্ট খুঁজুন...", "Search documents...")}
-                          style={{ maxWidth: "100%" }}
-                        />
-                      </div>
-                      {filteredDocs.slice(0, docLimit).map((d) => (
-                        <div key={d.id} className="list-row-card" style={{ marginBottom: 8 }}>
-                          <span>{d.document_type} ({d.document_number_masked || "—"})</span>
-                          <span className={`status-pill ${d.status.toLowerCase()}`}>{d.status}</span>
-                        </div>
-                      ))}
-                      <SeeMoreBar
-                        total={filteredDocs.length}
-                        visible={docLimit}
-                        onMore={() => showMore("docs")}
-                        onReset={() => resetLimit("docs")}
-                        tr={tr}
-                        fmtDigits={fmtDigits}
-                      />
-                    </>
-                  );
-                })()}
-              </div>
+              <SellerKycPanel
+                seller={seller}
+                docs={docs}
+                onReload={loadData}
+                onNotify={onNotify}
+              />
             </div>
           </>
         )}
@@ -1202,12 +1182,29 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                                       className="btn-primary"
                                       style={{ height: 32, fontSize: "0.8rem" }}
                                       onClick={async () => {
-                                        await productsApi.submit(p.id);
-                                        loadData();
-                                        onNotify(
-                                          tr("রিভিউয়ের জন্য জমা দেওয়া হয়েছে!", "Submitted for manager review!"),
-                                          "success"
-                                        );
+                                        const kycMissing = seller?.kyc_missing || [];
+                                        if (kycMissing.length > 0) {
+                                          onNotify(
+                                            tr(
+                                              "পণ্য অনুমোদনের জন্য পাঠাতে আগে সম্পূর্ণ KYC পূরণ করুন।",
+                                              "Please complete full KYC before submitting products for review."
+                                            ),
+                                            "info"
+                                          );
+                                          setShowKycModal(true);
+                                          return;
+                                        }
+                                        try {
+                                          await productsApi.submit(p.id);
+                                          loadData();
+                                          onNotify(
+                                            tr("রিভিউয়ের জন্য জমা দেওয়া হয়েছে!", "Submitted for manager review!"),
+                                            "success"
+                                          );
+                                        } catch (err) {
+                                          onNotify(err.message, "info");
+                                          if (err.data?.kyc_required) setShowKycModal(true);
+                                        }
                                       }}
                                     >
                                       {tr("রিভিউতে পাঠান", "Submit for Review")}
@@ -1439,19 +1436,109 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                   onError={(msg) => onNotify(msg, "info")}
                 />
 
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <button
-                    type="submit"
-                    className="btn-cta"
-                    disabled={!seller?.business_address}
-                    style={!seller?.business_address ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
-                  >
-                    {tr("পণ্য তৈরি করুন (Draft)", "Create Product (Draft)")}
-                  </button>
-                  <button type="button" className="btn-outline" onClick={() => setShowAddProduct(false)}>
-                    {tr("বাতিল", "Cancel")}
-                  </button>
-                </div>
+                {/* শেষ ধাপ: KYC সম্পূর্ণতা যাচাই (সম্পূর্ণ না হলে অনুমোদনের জন্য আবেদন করা যাবে না) */}
+                {(() => {
+                  const kycMissing = seller?.kyc_missing || [];
+                  const kycComplete = kycMissing.length === 0;
+                  return (
+                    <>
+                      <div
+                        style={{
+                          marginTop: 14,
+                          marginBottom: 14,
+                          padding: "12px 14px",
+                          borderRadius: 12,
+                          border: `1.5px solid ${kycComplete ? "#6ee7b7" : "#fcd34d"}`,
+                          background: kycComplete ? "#ecfdf5" : "#fffbeb",
+                        }}
+                      >
+                        {kycComplete ? (
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#065f46", fontWeight: 700, fontSize: "0.88rem" }}>
+                            <ShieldCheck size={18} />
+                            <span>
+                              {tr(
+                                "শেষ ধাপ সম্পন্ন: আপনার KYC তথ্য সম্পূর্ণ — এখনই পণ্য অনুমোদনের জন্য আবেদন করতে পারবেন।",
+                                "Final Step Ready: Your KYC is complete — you can submit this product for approval now."
+                              )}
+                            </span>
+                          </div>
+                        ) : (
+                          <div>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
+                              <strong style={{ color: "#92400e", fontSize: "0.9rem", display: "flex", alignItems: "center", gap: 6 }}>
+                                <ShieldCheck size={17} />
+                                {tr(
+                                  "শেষ ধাপ: পণ্য অনুমোদনের জন্য আবেদন করতে KYC সম্পূর্ণ করুন",
+                                  "Last Step: Complete KYC before applying for product approval"
+                                )}
+                              </strong>
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ height: 32, fontSize: "0.78rem", padding: "0 12px" }}
+                                onClick={() => setShowKycModal(true)}
+                              >
+                                {tr("এখনই KYC পূরণ করুন →", "Complete KYC Now →")}
+                              </button>
+                            </div>
+                            <p style={{ margin: "0 0 6px", fontSize: "0.8rem", color: "#92400e" }}>
+                              {tr(
+                                "KYC সম্পূর্ণ না হলে আপনি শুধু ড্রাফট (Draft) রাখতে পারবেন; ম্যানেজারের কাছে অনুমোদনের আবেদন করতে পারবেন না। যা বাকি আছে:",
+                                "Without full KYC you can only save as Draft and cannot submit for manager approval. Missing:"
+                              )}
+                            </p>
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                              {kycMissing.map((m) => (
+                                <span
+                                  key={m.key}
+                                  style={{
+                                    background: "#fef3c7",
+                                    border: "1px solid #fcd34d",
+                                    color: "#92400e",
+                                    borderRadius: 99,
+                                    padding: "2px 9px",
+                                    fontSize: "0.74rem",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {isBn ? m.label_bn : m.label_en}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                        <button
+                          type="submit"
+                          className="btn-outline"
+                          disabled={!seller?.business_address}
+                          style={!seller?.business_address ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+                        >
+                          {tr("ড্রাফট হিসেবে রাখুন (Draft)", "Save as Draft")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-cta"
+                          disabled={!seller?.business_address || !kycComplete}
+                          title={!kycComplete ? tr("প্রথমে সম্পূর্ণ KYC পূরণ করুন", "Complete full KYC first") : undefined}
+                          style={
+                            !seller?.business_address || !kycComplete
+                              ? { opacity: 0.5, cursor: "not-allowed" }
+                              : undefined
+                          }
+                          onClick={() => handleCreateProduct(null, true)}
+                        >
+                          {tr("তৈরি ও অনুমোদনের জন্য আবেদন করুন", "Create & Submit for Approval")}
+                        </button>
+                        <button type="button" className="btn-outline" onClick={() => setShowAddProduct(false)}>
+                          {tr("বাতিল", "Cancel")}
+                        </button>
+                      </div>
+                    </>
+                  );
+                })()}
               </form>
             )}
           </>
@@ -2219,6 +2306,54 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
         </div>
       )}
 
+      {/* ইনলাইন KYC মোডাল — পণ্যের ফর্ম না হারিয়েই সরাসরি KYC সম্পন্ন করুন */}
+      {showKycModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.58)",
+            zIndex: 1300,
+            display: "grid",
+            placeItems: "center",
+            padding: 16,
+          }}
+          onClick={() => setShowKycModal(false)}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 780,
+              maxHeight: "90vh",
+              overflowY: "auto",
+              borderRadius: 16,
+              background: "#f8fafc",
+              padding: 12,
+              boxShadow: "0 24px 60px rgba(15, 23, 42, 0.25)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ height: 34, padding: "0 12px" }}
+                onClick={() => setShowKycModal(false)}
+              >
+                <X size={16} /> <span>{tr("বন্ধ করুন", "Close")}</span>
+              </button>
+            </div>
+            <SellerKycPanel
+              seller={seller}
+              docs={docs}
+              onReload={async () => {
+                await loadData();
+              }}
+              onNotify={onNotify}
+            />
+          </div>
+        </div>
+      )}
     </section>
   );
 }

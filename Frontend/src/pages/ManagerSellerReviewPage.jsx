@@ -377,6 +377,93 @@ export default function ManagerSellerReviewPage({
           </div>
         )}
 
+        {/* ২-স্তর KYC ডসিয়ার ও ছবি প্রিভিউ (Primary / Business) */}
+        <div className="panel-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+            <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 7 }}>
+              <ShieldCheck size={18} color="var(--color-primary)" />
+              {tr("KYC যাচাই তথ্য ও আপলোডেড ছবি", "Seller KYC Dossier & Uploaded Files")}
+            </h3>
+            <span className={`status-pill ${seller.is_business_tier ? "approved" : "pending"}`}>
+              {seller.is_business_tier ? tr("ব্যবসায়িক (BUSINESS)", "BUSINESS TIER") : tr("প্রাইমারি (PRIMARY)", "PRIMARY TIER")}
+            </span>
+          </div>
+
+          <div className="detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", marginBottom: 12 }}>
+            <div className="detail-box">
+              <div className="detail-label">{tr("NID নম্বর", "NID Number")}</div>
+              <div className="detail-value numeric">{seller.nid_number || "—"}</div>
+            </div>
+            <div className="detail-box">
+              <div className="detail-label">{tr("NID ভেরিফায়েড ফোন", "NID-Verified Phone")}</div>
+              <div className="detail-value numeric">{seller.verified_phone || "—"}</div>
+            </div>
+            {seller.is_business_tier && (
+              <>
+                <div className="detail-box">
+                  <div className="detail-label">{tr("ট্রেড লাইসেন্স নম্বর", "Trade License #")}</div>
+                  <div className="detail-value numeric">{seller.trade_license_number || "—"}</div>
+                </div>
+                <div className="detail-box">
+                  <div className="detail-label">{tr("TIN নম্বর", "TIN #")}</div>
+                  <div className="detail-value numeric">{seller.tin_number || "—"}</div>
+                </div>
+                {seller.business_type === "PHARMACY" && (
+                  <div className="detail-box">
+                    <div className="detail-label">{tr("ড্রাগ লাইসেন্স নম্বর", "Drug License #")}</div>
+                    <div className="detail-value numeric">{seller.drug_license_number || "—"}</div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+            {[
+              { label: tr("NID সামনের ছবি", "NID Front"), url: seller.nid_front_image_url },
+              { label: tr("NID পেছনের ছবি", "NID Back"), url: seller.nid_back_image_url },
+              ...(seller.is_business_tier
+                ? [
+                    { label: tr("ট্রেড লাইসেন্স", "Trade License"), url: seller.trade_license_file_url },
+                    { label: tr("TIN সার্টিফিকেট", "TIN Certificate"), url: seller.tin_certificate_file_url },
+                    ...(seller.business_type === "PHARMACY"
+                      ? [{ label: tr("ড্রাগ লাইসেন্স", "Drug License"), url: seller.drug_license_file_url }]
+                      : []),
+                  ]
+                : []),
+            ].map((item) => (
+              <div
+                key={item.label}
+                style={{
+                  border: "1px solid var(--color-border)",
+                  borderRadius: 10,
+                  padding: 10,
+                  background: "#f8fafc",
+                }}
+              >
+                <div style={{ fontSize: "0.76rem", fontWeight: 700, marginBottom: 6 }}>{item.label}</div>
+                {item.url ? (
+                  <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ display: "block", textDecoration: "none" }}>
+                    {/\.(jpe?g|png|webp)(\?|$)/i.test(item.url) ? (
+                      <img
+                        src={item.url}
+                        alt={item.label}
+                        style={{ width: "100%", height: 110, objectFit: "contain", background: "#fff", borderRadius: 6, border: "1px solid #e2e8f0" }}
+                      />
+                    ) : (
+                      <div className="btn-outline" style={{ width: "100%", justifyContent: "center", height: 36, fontSize: "0.78rem" }}>
+                        <FileText size={14} /> {tr("PDF / ফাইল খুলুন", "Open File")}
+                      </div>
+                    )}
+                  </a>
+                ) : (
+                  <div style={{ fontSize: "0.78rem", color: "#b45309" }}>{tr("আপলোড করা হয়নি", "Not uploaded")}</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* KYC ডকুমেন্ট ও ভেরিফিকেশন */}
         <div className="form-grid">
           <div className="panel-card">
@@ -391,14 +478,75 @@ export default function ManagerSellerReviewPage({
               <>
               <div className="list-stack">
                 {seller.documents.slice(0, getLimit("s_docs")).map((doc) => (
-                  <div key={doc.id} className="list-row-card" style={{ background: "#fff" }}>
+                  <div key={doc.id} className="list-row-card" style={{ background: "#fff", flexWrap: "wrap", gap: 8 }}>
                     <div>
                       <strong>{doc.document_type}</strong>
                       <div style={{ fontSize: "0.8rem", color: "var(--color-text-muted)" }}>
-                        {tr("নম্বর:", "Number:")} {doc.document_number_masked || "—"} · {tr("ফাইল:", "File:")} {doc.private_file_key}
+                        {tr("নম্বর:", "Number:")} {doc.document_number_masked || "—"}
+                        {doc.file_url && (
+                          <>
+                            {" · "}
+                            <a href={doc.file_url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--color-primary)", fontWeight: 700 }}>
+                              {tr("ফাইল দেখুন ↗", "View File ↗")}
+                            </a>
+                          </>
+                        )}
                       </div>
+                      {doc.rejection_reason && (
+                        <div style={{ fontSize: "0.75rem", color: "#dc2626", marginTop: 2 }}>
+                          {tr("কারণ:", "Reason:")} {doc.rejection_reason}
+                        </div>
+                      )}
                     </div>
-                    <span className={`status-pill ${doc.status.toLowerCase()}`}>{doc.status}</span>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                      <span className={`status-pill ${doc.status.toLowerCase()}`}>{doc.status}</span>
+                      {doc.status !== "VERIFIED" && (
+                        <button
+                          type="button"
+                          className="btn-success"
+                          style={{ height: 28, fontSize: "0.72rem", padding: "0 8px" }}
+                          disabled={submitting}
+                          onClick={async () => {
+                            setSubmitting(true);
+                            try {
+                              await sellersApi.manageDocumentDecision(seller.id, doc.id, "VERIFIED");
+                              await loadDetail();
+                              onNotify(tr(`${doc.document_type} যাচাই হয়েছে!`, `${doc.document_type} verified!`), "success");
+                            } catch (err) {
+                              onNotify(err.message, "info");
+                            } finally {
+                              setSubmitting(false);
+                            }
+                          }}
+                        >
+                          <Check size={12} /> {tr("যাচাই", "Verify")}
+                        </button>
+                      )}
+                      {doc.status !== "REJECTED" && (
+                        <button
+                          type="button"
+                          className="btn-danger"
+                          style={{ height: 28, fontSize: "0.72rem", padding: "0 8px" }}
+                          disabled={submitting}
+                          onClick={async () => {
+                            const r = window.prompt(tr("বাতিলের কারণ লিখুন:", "Enter rejection reason:"));
+                            if (!r || !r.trim()) return;
+                            setSubmitting(true);
+                            try {
+                              await sellersApi.manageDocumentDecision(seller.id, doc.id, "REJECTED", r.trim());
+                              await loadDetail();
+                              onNotify(tr(`${doc.document_type} বাতিল হয়েছে।`, `${doc.document_type} rejected.`), "info");
+                            } catch (err) {
+                              onNotify(err.message, "info");
+                            } finally {
+                              setSubmitting(false);
+                            }
+                          }}
+                        >
+                          <X size={12} /> {tr("বাতিল", "Reject")}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

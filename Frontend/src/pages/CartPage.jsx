@@ -11,6 +11,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
+import BdPhoneInput from "../components/BdPhoneInput";
 import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { unwrapList } from "../services/apiClient";
 import { addressesApi, shippingApi } from "../services/endpoints";
@@ -365,12 +366,11 @@ export default function CartPage({
                       </div>
                       <div className="form-field" style={{ marginBottom: 8 }}>
                         <label style={{ fontSize: "0.78rem" }}>{tr("ফোন নম্বর *", "Phone *")}</label>
-                        <input
+                        <BdPhoneInput
                           required
                           value={addrForm.phone}
-                          onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })}
-                          placeholder="017XXXXXXXX"
-                          style={{ height: 36 }}
+                          onChange={(val) => setAddrForm({ ...addrForm, phone: val })}
+                          style={{ "--bd-phone-h": "36px" }}
                         />
                       </div>
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>

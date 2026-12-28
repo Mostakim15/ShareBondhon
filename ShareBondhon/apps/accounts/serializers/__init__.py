@@ -22,6 +22,10 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
         fields = ["id", "full_name", "phone", "created_at"]
         read_only_fields = ["id", "created_at"]
 
+    def validate_phone(self, value):
+        from core.validators import validate_phone_number
+        return validate_phone_number(value)
+
 
 class UserVerificationSerializer(serializers.ModelSerializer):
     """Read-only user verification status."""
@@ -87,6 +91,10 @@ class CustomerRegistrationSerializer(BaseRegistrationSerializer):
 
     phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
 
+    def validate_phone(self, value):
+        from core.validators import validate_phone_number
+        return validate_phone_number(value)
+
     @transaction.atomic
     def create(self, validated_data):
         validated_data.pop("password_confirm")
@@ -127,6 +135,10 @@ class SellerRegistrationSerializer(BaseRegistrationSerializer):
         ],
         default="INDIVIDUAL",
     )
+
+    def validate_phone(self, value):
+        from core.validators import validate_phone_number
+        return validate_phone_number(value)
 
     @transaction.atomic
     def create(self, validated_data):

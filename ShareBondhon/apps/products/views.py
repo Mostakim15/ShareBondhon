@@ -142,6 +142,19 @@ class ProductViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        missing_kyc = product.seller.get_kyc_missing_items()
+        if missing_kyc:
+            return Response(
+                {
+                    "detail": (
+                        "Please complete all required KYC information before submitting "
+                        "products for manager approval."
+                    ),
+                    "kyc_required": True,
+                    "missing": missing_kyc,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         old_status = product.status
         product.status = Product.Status.PENDING_REVIEW
         product.save(update_fields=["status", "updated_at"])

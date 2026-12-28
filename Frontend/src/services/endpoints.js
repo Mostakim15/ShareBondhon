@@ -67,6 +67,10 @@ export const sellersApi = {
   updateMe: (data) => apiRequest("/sellers/me/", { method: "PATCH", body: data }),
   uploadAvatar: (formData) =>
     apiRequest("/sellers/me/avatar/", { method: "POST", body: formData }),
+  uploadKyc: (formData) =>
+    apiRequest("/sellers/me/kyc-upload/", { method: "POST", body: formData }),
+  submitKyc: () =>
+    apiRequest("/sellers/me/kyc-submit/", { method: "POST" }),
   documents: () => apiRequest("/sellers/documents/"),
   addDocument: (data) => apiRequest("/sellers/documents/", { method: "POST", body: data }),
   verifications: () => apiRequest("/sellers/verifications/"),
@@ -77,6 +81,11 @@ export const sellersApi = {
   manageList: (status) =>
     apiRequest(`/sellers/manage/?page_size=200${status ? `&status=${encodeURIComponent(status)}` : ""}`),
   manageDetail: (id) => apiRequest(`/sellers/manage/${id}/`),
+  manageDocumentDecision: (sellerId, docId, status, rejection_reason = "") =>
+    apiRequest(`/sellers/manage/${sellerId}/documents/${docId}/`, {
+      method: "PATCH",
+      body: { status, rejection_reason },
+    }),
   manageApprove: (id, reason = "") =>
     apiRequest(`/sellers/manage/${id}/approve/`, { method: "PATCH", body: { reason } }),
   manageReject: (id, reason) =>

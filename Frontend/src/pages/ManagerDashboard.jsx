@@ -801,7 +801,15 @@ export default function ManagerDashboard({
                         )}
                       </td>
                       <td>{s.email}</td>
-                      <td>{s.business_type}</td>
+                      <td>
+                        <div>{s.business_type}</div>
+                        <span
+                          className={`status-pill ${s.is_business_tier ? "approved" : "pending"}`}
+                          style={{ fontSize: "0.66rem", marginTop: 2 }}
+                        >
+                          {s.is_business_tier ? tr("BUSINESS", "BUSINESS") : tr("PRIMARY", "PRIMARY")}
+                        </span>
+                      </td>
                       <td className="numeric">
                         {(s.warning_count || 0) > 0 && (
                           <span className="status-pill suspended" style={{ marginRight: 4 }}>

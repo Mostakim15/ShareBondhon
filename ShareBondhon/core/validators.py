@@ -5,14 +5,28 @@ import re
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-PHONE_REGEX = re.compile(r"^\+?[0-9\-\s]{7,20}$")
+BD_PHONE_REGEX = re.compile(r"^01[3-9]\d{8}$")
+
+
+def normalize_bd_phone(value: str) -> str:
+    """Strip formatting and normalize +880/880 prefix into local 11-digit BD format."""
+    digits = re.sub(r"\D", "", str(value or ""))
+    if digits.startswith("8801") and len(digits) == 13:
+        digits = digits[2:]
+    return digits
 
 
 def validate_phone_number(value: str) -> str:
-    """Validate basic phone format suitable for Bangladesh and international numbers."""
-    if value and not PHONE_REGEX.fullmatch(value.strip()):
-        raise ValidationError("Enter a valid phone number.")
-    return value.strip()
+    """Strictly accept valid Bangladeshi mobile numbers (013–019, 11 digits)."""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    cleaned = normalize_bd_phone(raw)
+    if not BD_PHONE_REGEX.fullmatch(cleaned):
+        raise ValidationError(
+            "Enter a valid Bangladeshi mobile number (01XXXXXXXXX, starting with 013–019)."
+        )
+    return cleaned
 
 
 def validate_not_expired(value):

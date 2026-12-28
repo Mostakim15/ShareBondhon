@@ -15,6 +15,7 @@ import {
   User,
 } from "lucide-react";
 import AccountRefundsTab from "./AccountRefundsTab";
+import BdPhoneInput from "../components/BdPhoneInput";
 import {
   SearchInput,
   SeeMoreBar,
@@ -81,8 +82,14 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
   const [applyForm, setApplyForm] = useState({
     shop_name: "",
     shop_description: "",
+    seller_tier: "PRIMARY",
     business_type: "INDIVIDUAL",
     business_address: "",
+    nid_number: "",
+    verified_phone: "",
+    trade_license_number: "",
+    tin_number: "",
+    drug_license_number: "",
   });
   const [reviewDraft, setReviewDraft] = useState({ order_item: "", rating: 5, comment: "" });
   const [payMethod, setPayMethod] = useState("SSLCOMMERZ");
@@ -702,7 +709,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                 </div>
                 <div className="form-field">
                   <label>{tr("ফোন *", "Phone *")}</label>
-                  <input required value={addrForm.phone} onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })} placeholder="01711000000" />
+                  <BdPhoneInput required value={addrForm.phone} onChange={(val) => setAddrForm({ ...addrForm, phone: val })} />
                 </div>
                 <div className="form-field">
                   <label>{tr("ধরণ", "Address Type")}</label>
@@ -997,7 +1004,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
               </div>
               <div className="form-field">
                 <label>{tr("ফোন নম্বর", "Phone Number")}</label>
-                <input value={profilePhone} onChange={(e) => setProfilePhone(e.target.value)} />
+                <BdPhoneInput value={profilePhone} onChange={setProfilePhone} />
               </div>
               <button type="submit" className="btn-primary">{tr("সংরক্ষণ করুন", "Save Changes")}</button>
             </form>
@@ -1076,37 +1083,139 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
           </div>
         )}
 
-        {/* কাস্টমার থেকে একই অ্যাকাউন্টে বিক্রেতা হওয়ার আবেদন */}
+        {/* কাস্টমার থেকে একই অ্যাকাউন্টে বিক্রেতা হওয়ার আবেদন (২-ধাপ সহজ অনবোর্ডিং) */}
         {tab === "become_seller" && !isSeller && (
-          <form onSubmit={handleApplySeller} className="panel-card" style={{ maxWidth: 640 }}>
-            <h3>{tr("বিক্রেতা হিসেবে আবেদন করুন (একই অ্যাকাউন্টে!)", "Apply as a Seller (Same Account!)")}</h3>
+          <form onSubmit={handleApplySeller} className="panel-card" style={{ maxWidth: 680 }}>
+            <h3 style={{ marginBottom: 4 }}>
+              {tr("সহজেই বিক্রি শুরু করুন (একই অ্যাকাউন্টে!)", "Start Selling Easily (Same Account!)")}
+            </h3>
+            <p style={{ margin: "0 0 14px", fontSize: "0.86rem", color: "var(--color-text-muted)" }}>
+              {tr(
+                "আপনার প্রয়োজন অনুযায়ী বিক্রেতার ধরন বেছে নিন — পরের ধাপে NID বা দোকানের কাগজপত্র আপলোড করতে পারবেন।",
+                "Choose the seller type that fits you — upload your NID or business documents in the next step."
+              )}
+            </p>
+
+            <div className="form-grid" style={{ gap: 10, marginBottom: 14 }}>
+              <button
+                type="button"
+                onClick={() => setApplyForm({ ...applyForm, seller_tier: "PRIMARY", business_type: "INDIVIDUAL" })}
+                style={{
+                  textAlign: "left",
+                  padding: 12,
+                  borderRadius: 12,
+                  border: `2px solid ${applyForm.seller_tier === "PRIMARY" ? "var(--color-primary)" : "var(--color-border)"}`,
+                  background: applyForm.seller_tier === "PRIMARY" ? "var(--color-primary-tint)" : "#fff",
+                  cursor: "pointer",
+                }}
+              >
+                <strong style={{ color: "var(--color-primary-dark)", display: "block" }}>
+                  {tr("প্রাইমারি / ব্যক্তিগত বিক্রেতা", "Primary / Personal Seller")}
+                </strong>
+                <span style={{ fontSize: "0.78rem", color: "var(--color-text-muted)" }}>
+                  {tr(
+                    "বাসার পুরনো বই, কাপড় বা ব্যক্তিগত পণ্য বিক্রি (শুধু NID ও ভেরিফায়েড ফোন)।",
+                    "Sell personal/home items (only NID & verified phone needed)."
+                  )}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setApplyForm({
+                    ...applyForm,
+                    seller_tier: "BUSINESS",
+                    business_type: applyForm.business_type === "INDIVIDUAL" ? "SHOP" : applyForm.business_type,
+                  })
+                }
+                style={{
+                  textAlign: "left",
+                  padding: 12,
+                  borderRadius: 12,
+                  border: `2px solid ${applyForm.seller_tier === "BUSINESS" ? "var(--color-primary)" : "var(--color-border)"}`,
+                  background: applyForm.seller_tier === "BUSINESS" ? "var(--color-primary-tint)" : "#fff",
+                  cursor: "pointer",
+                }}
+              >
+                <strong style={{ color: "var(--color-primary-dark)", display: "block" }}>
+                  {tr("দোকান / ব্যবসায়িক বিক্রেতা", "Business / Shop Seller")}
+                </strong>
+                <span style={{ fontSize: "0.78rem", color: "var(--color-text-muted)" }}>
+                  {tr(
+                    "নিয়মিত দোকান, ফার্মেসি বা প্রতিষ্ঠান (NID + ট্রেড লাইসেন্স / ড্রাগ লাইসেন্স)।",
+                    "Shops, pharmacies, or orgs (NID + Trade / Drug License)."
+                  )}
+                </span>
+              </button>
+            </div>
+
             <div className="form-grid">
               <div className="form-field">
-                <label>{tr("দোকানের নাম *", "Shop Name *")}</label>
+                <label>
+                  {applyForm.seller_tier === "BUSINESS"
+                    ? tr("দোকানের নাম *", "Shop Name *")
+                    : tr("বিক্রেতার প্রদর্শিত নাম *", "Seller Display Name *")}
+                </label>
                 <input required value={applyForm.shop_name} onChange={(e) => setApplyForm({ ...applyForm, shop_name: e.target.value })} />
               </div>
+              {applyForm.seller_tier === "BUSINESS" && (
+                <div className="form-field">
+                  <label>{tr("ব্যবসার ধরণ", "Business Type")}</label>
+                  <select value={applyForm.business_type} onChange={(e) => setApplyForm({ ...applyForm, business_type: e.target.value })}>
+                    <option value="SHOP">{tr("দোকান (Shop)", "Shop")}</option>
+                    <option value="PHARMACY">{tr("ফার্মেসি (Pharmacy)", "Pharmacy")}</option>
+                    <option value="ORGANIZATION">{tr("প্রতিষ্ঠান (Organization)", "Organization")}</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="form-grid">
               <div className="form-field">
-                <label>{tr("ব্যবসার ধরণ", "Business Type")}</label>
-                <select value={applyForm.business_type} onChange={(e) => setApplyForm({ ...applyForm, business_type: e.target.value })}>
-                  <option value="INDIVIDUAL">Individual</option>
-                  <option value="SHOP">Shop</option>
-                  <option value="PHARMACY">Pharmacy</option>
-                  <option value="ORGANIZATION">Organization</option>
-                </select>
+                <label>{tr("NID নম্বর (ঐচ্ছিক — পরেও দিতে পারবেন)", "NID Number (Optional now)")}</label>
+                <input value={applyForm.nid_number} onChange={(e) => setApplyForm({ ...applyForm, nid_number: e.target.value })} placeholder="10 / 13 / 17 digits" />
+              </div>
+              <div className="form-field">
+                <label>{tr("NID ভেরিফায়েড ফোন নম্বর", "NID-Verified Phone")}</label>
+                <BdPhoneInput value={applyForm.verified_phone} onChange={(val) => setApplyForm({ ...applyForm, verified_phone: val })} />
               </div>
             </div>
+
+            {applyForm.seller_tier === "BUSINESS" && (
+              <div className="form-grid">
+                <div className="form-field">
+                  <label>{tr("ট্রেড লাইসেন্স নম্বর", "Trade License Number")}</label>
+                  <input value={applyForm.trade_license_number} onChange={(e) => setApplyForm({ ...applyForm, trade_license_number: e.target.value })} />
+                </div>
+                {applyForm.business_type === "PHARMACY" ? (
+                  <div className="form-field">
+                    <label>{tr("ড্রাগ লাইসেন্স নম্বর", "Drug License Number")}</label>
+                    <input value={applyForm.drug_license_number} onChange={(e) => setApplyForm({ ...applyForm, drug_license_number: e.target.value })} />
+                  </div>
+                ) : (
+                  <div className="form-field">
+                    <label>{tr("TIN নম্বর (ঐচ্ছিক)", "TIN Number (Optional)")}</label>
+                    <input value={applyForm.tin_number} onChange={(e) => setApplyForm({ ...applyForm, tin_number: e.target.value })} />
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="form-field">
-              <label>{tr("ব্যবসার ঠিকানা (ঐচ্ছিক)", "Business Address (Optional)")}</label>
+              <label>{tr("পিকআপ ঠিকানা (ঐচ্ছিক — পরেও যোগ করা যাবে)", "Pickup Address (Optional now)")}</label>
               <select value={applyForm.business_address} onChange={(e) => setApplyForm({ ...applyForm, business_address: e.target.value })}>
                 <option value="">{tr("নির্বাচন করুন", "Select an address")}</option>
                 {addresses.map((a) => <option key={a.id} value={a.id}>{a.full_name} — {a.district}</option>)}
               </select>
             </div>
             <div className="form-field">
-              <label>{tr("দোকানের বিবরণ", "Shop Description")}</label>
+              <label>{tr("বিবরণ", "Description")}</label>
               <textarea rows={2} value={applyForm.shop_description} onChange={(e) => setApplyForm({ ...applyForm, shop_description: e.target.value })} />
             </div>
-            <button type="submit" className="btn-cta">{tr("আবেদন জমা দিন", "Submit Application")}</button>
+            <button type="submit" className="btn-cta">
+              {tr("আবেদন জমা দিন ও KYC পূরণ করুন →", "Submit & Complete KYC →")}
+            </button>
           </form>
         )}
       </div>

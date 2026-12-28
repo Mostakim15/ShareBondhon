@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FileText, RotateCcw } from "lucide-react";
+import BdPhoneInput from "../components/BdPhoneInput";
 import {
   SearchInput,
   SeeMoreBar,
@@ -186,12 +187,20 @@ export default function AccountRefundsTab({
               {payoutMethod !== "ORIGINAL_METHOD" && (
                 <div className="form-field">
                   <label>{tr(`${payoutMethod} নম্বর / অ্যাকাউন্ট *`, `${payoutMethod} Number / Account *`)}</label>
-                  <input
-                    required
-                    value={payoutAccount}
-                    onChange={(e) => setPayoutAccount(e.target.value)}
-                    placeholder={payoutMethod === "BANK" ? tr("ব্যাংক, ব্রাঞ্চ ও অ্যাকাউন্ট নম্বর", "Bank, branch & account no.") : "017XXXXXXXX"}
-                  />
+                  {payoutMethod === "BANK" ? (
+                    <input
+                      required
+                      value={payoutAccount}
+                      onChange={(e) => setPayoutAccount(e.target.value)}
+                      placeholder={tr("ব্যাংক, ব্রাঞ্চ ও অ্যাকাউন্ট নম্বর", "Bank, branch & account no.")}
+                    />
+                  ) : (
+                    <BdPhoneInput
+                      required
+                      value={payoutAccount}
+                      onChange={setPayoutAccount}
+                    />
+                  )}
                 </div>
               )}
             </div>

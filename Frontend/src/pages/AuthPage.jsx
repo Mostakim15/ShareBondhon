@@ -9,6 +9,7 @@ import {
   Store,
   UserPlus,
 } from "lucide-react";
+import BdPhoneInput from "../components/BdPhoneInput";
 import BrandLogo from "../components/BrandLogo";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import { useAuth } from "../context/AuthContext";
@@ -577,7 +578,7 @@ export default function AuthPage({
               </div>
               <div className="form-field">
                 <label>{isBn ? "ফোন নম্বর" : "Phone number"}</label>
-                <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="017XXXXXXXX" />
+                <BdPhoneInput value={phone} onChange={setPhone} />
               </div>
             </div>
             <div className="form-grid">
