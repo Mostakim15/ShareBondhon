@@ -1,5 +1,5 @@
 /**
- * ShareBondhon exact brand logo (high-res 2000px source -> crisp alpha-matted
+ * ShareBondhon exact brand logo (v3 gradient artwork -> crisp alpha-matted
  * LANCZOS-sharpened WebP/PNG assets with zero halos on white & dark footer pill).
  *
  * Props:
@@ -9,13 +9,13 @@ export default function BrandLogo({ variant = "header" }) {
   if (variant === "footer") {
     return (
       <picture className="sb-logo-pic sb-logo-pic--footer">
-        <source srcSet="/brand/sharebondhon-logo-v2-pill.webp" type="image/webp" />
+        <source srcSet="/brand/sharebondhon-logo-v3-pill.webp" type="image/webp" />
         <img
-          src="/brand/sharebondhon-logo-v2-pill.png"
+          src="/brand/sharebondhon-logo-v3-pill.png"
           alt="শেয়ারবন্ধন — ShareBondhon"
           className="sb-logo-img sb-logo-img--footer"
-          width="156"
-          height="78"
+          width="138"
+          height="74"
           decoding="async"
         />
       </picture>
@@ -25,12 +25,12 @@ export default function BrandLogo({ variant = "header" }) {
   if (variant === "auth") {
     return (
       <picture className="sb-logo-pic sb-logo-pic--auth">
-        <source srcSet="/brand/sharebondhon-logo-v2-auth.webp" type="image/webp" />
+        <source srcSet="/brand/sharebondhon-logo-v3-auth.webp" type="image/webp" />
         <img
-          src="/brand/sharebondhon-logo-v2-auth.png"
+          src="/brand/sharebondhon-logo-v3-auth.png"
           alt="শেয়ারবন্ধন — ShareBondhon"
           className="sb-logo-img sb-logo-img--auth"
-          width="155"
+          width="157"
           height="76"
           decoding="async"
         />
@@ -41,16 +41,16 @@ export default function BrandLogo({ variant = "header" }) {
   return (
     <picture className="sb-logo-pic sb-logo-pic--header">
       <source
-        srcSet="/brand/sharebondhon-logo-v2-header.webp 1x, /brand/sharebondhon-logo-v2-transparent.webp 2x"
+        srcSet="/brand/sharebondhon-logo-v3-header.webp 1x, /brand/sharebondhon-logo-v3-transparent.webp 2x"
         type="image/webp"
       />
       <img
-        src="/brand/sharebondhon-logo-v2-header.png"
-        srcSet="/brand/sharebondhon-logo-v2-header.png 1x, /brand/sharebondhon-logo-v2-transparent.png 2x"
+        src="/brand/sharebondhon-logo-v3-header.png"
+        srcSet="/brand/sharebondhon-logo-v3-header.png 1x, /brand/sharebondhon-logo-v3-transparent.png 2x"
         alt="শেয়ারবন্ধন — ShareBondhon"
         className="sb-logo-img sb-logo-img--header"
-        width="114"
-        height="56"
+        width="111"
+        height="54"
         loading="eager"
         decoding="async"
         fetchPriority="high"
