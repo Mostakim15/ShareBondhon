@@ -54,7 +54,12 @@ export default function ProductCard({ product, onAddToCart, onBuyNow, onOpenDeta
         </span>
 
         {product.discountText && (
-          <span className="discount-badge">{product.discountText}</span>
+          <span
+            className="discount-badge"
+            style={product.isFree ? { background: "#15803d", color: "#fff" } : undefined}
+          >
+            {product.isFree ? (isBn ? "ফ্রি" : "FREE") : product.discountText}
+          </span>
         )}
 
         {primaryImage ? (
@@ -101,9 +106,22 @@ export default function ProductCard({ product, onAddToCart, onBuyNow, onOpenDeta
 
         <div className="product-footer">
           <div className="price-wrap">
-            <span className="price-current numeric">{fmtMoney(product.price)}</span>
-            {product.originalPrice && (
-              <span className="price-old numeric">{fmtMoney(product.originalPrice)}</span>
+            {product.isFree ? (
+              <>
+                <span className="price-current" style={{ color: "#15803d" }}>
+                  {isBn ? "ফ্রি" : "FREE"}
+                </span>
+                {product.originalPrice && (
+                  <span className="price-old numeric">{fmtMoney(product.originalPrice)}</span>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="price-current numeric">{fmtMoney(product.price)}</span>
+                {product.originalPrice && (
+                  <span className="price-old numeric">{fmtMoney(product.originalPrice)}</span>
+                )}
+              </>
             )}
           </div>
 

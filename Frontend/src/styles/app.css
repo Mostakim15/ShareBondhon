@@ -2194,3 +2194,105 @@
   color: #dc2626;
   line-height: 1.3;
 }
+
+/* ==========================================================================
+   Seller KYC 2-Tier Selection Cards (Clean Hover & Active States)
+   ========================================================================== */
+.kyc-tier-card {
+  text-align: left;
+  padding: 20px 18px;
+  border-radius: 14px;
+  border: 2px solid var(--color-border, #e2e8f0);
+  background: #ffffff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.kyc-tier-card:hover {
+  border-color: var(--color-primary, #0f766e);
+  background: #f0fdfa;
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px rgba(15, 118, 110, 0.14);
+}
+
+.kyc-tier-card:focus-visible {
+  outline: 3px solid rgba(15, 118, 110, 0.28);
+  outline-offset: 2px;
+}
+
+.kyc-tier-card.is-active {
+  border-color: var(--color-primary, #0f766e);
+  background: var(--color-primary-tint, #f0fdfa);
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.12);
+}
+
+.kyc-tier-card.is-active:hover {
+  box-shadow: 0 14px 28px rgba(15, 118, 110, 0.2);
+}
+
+.kyc-tier-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.kyc-tier-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #f1f5f9;
+  color: var(--color-primary, #0f766e);
+  transition: background-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.kyc-tier-card.is-active .kyc-tier-icon,
+.kyc-tier-card:hover .kyc-tier-icon {
+  background: var(--color-primary, #0f766e);
+  color: #ffffff;
+  transform: scale(1.04);
+}
+
+.kyc-tier-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--color-text, #0f172a);
+  margin-bottom: 6px;
+}
+
+.kyc-tier-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--color-text-muted, #475569);
+  line-height: 1.55;
+}
+
+.kyc-tier-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--color-primary, #0f766e);
+}
+
+.kyc-tier-arrow {
+  transition: transform 180ms ease;
+}
+
+.kyc-tier-card:hover .kyc-tier-arrow {
+  transform: translateX(4px);
+}

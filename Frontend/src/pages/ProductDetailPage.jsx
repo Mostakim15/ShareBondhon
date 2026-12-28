@@ -281,8 +281,35 @@ export default function ProductDetailPage({
                 )}
               </div>
 
-              <div className="price-current numeric" style={{ fontSize: "2rem", color: "var(--color-primary-dark)", marginBottom: 12 }}>
-                {fmtMoney(product.price)}
+              <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+                {product.isFree ? (
+                  <>
+                    <span className="price-current" style={{ fontSize: "2rem", color: "#15803d" }}>
+                      {isBn ? "ফ্রি (শুধু ডেলিভারি চার্জ)" : "FREE (Delivery fee only)"}
+                    </span>
+                    {product.originalPrice && (
+                      <span className="price-old numeric" style={{ fontSize: "1.1rem" }}>
+                        {fmtMoney(product.originalPrice)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span className="price-current numeric" style={{ fontSize: "2rem", color: "var(--color-primary-dark)" }}>
+                      {fmtMoney(product.price)}
+                    </span>
+                    {product.originalPrice && (
+                      <span className="price-old numeric" style={{ fontSize: "1.1rem" }}>
+                        {fmtMoney(product.originalPrice)}
+                      </span>
+                    )}
+                    {product.discountText && (
+                      <span className="status-pill verified" style={{ fontSize: "0.78rem" }}>
+                        {product.discountText}
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="product-meta-row" style={{ marginBottom: 16 }}>

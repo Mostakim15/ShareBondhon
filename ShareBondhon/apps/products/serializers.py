@@ -1,3 +1,4 @@
+from decimal import Decimal
 from pathlib import Path
 
 from django.db import transaction
@@ -152,6 +153,7 @@ class ProductSerializer(serializers.ModelSerializer):
     available_quantity = serializers.IntegerField(
         source="inventory.available_quantity", read_only=True, default=0
     )
+    discount_percent = serializers.IntegerField(read_only=True)
     initial_stock = serializers.IntegerField(write_only=True, required=False, min_value=0, default=0)
 
     class Meta:
@@ -169,6 +171,9 @@ class ProductSerializer(serializers.ModelSerializer):
             "brand",
             "condition",
             "price",
+            "original_price",
+            "is_free",
+            "discount_percent",
             "status",
             "available_quantity",
             "initial_stock",
@@ -187,6 +192,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "subcategory_name",
             "category_name",
             "slug",
+            "discount_percent",
             "status",
             "available_quantity",
             "images",
@@ -194,6 +200,25 @@ class ProductSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def validate(self, attrs):
+        is_free = attrs.get("is_free", getattr(self.instance, "is_free", False))
+        price = attrs.get("price", getattr(self.instance, "price", Decimal("0.00")))
+        original_price = attrs.get(
+            "original_price", getattr(self.instance, "original_price", None)
+        )
+        if is_free:
+            # Keep previous price as original_price if none was passed
+            if original_price is None and price and price > Decimal("0.00"):
+                attrs["original_price"] = price
+            attrs["price"] = Decimal("0.00")
+            attrs["is_free"] = True
+        else:
+            if price is not None and price == Decimal("0.00"):
+                attrs["is_free"] = True
+            if original_price is not None and price is not None and original_price <= price:
+                attrs["original_price"] = None
+        return attrs
 
     def get_images(self, obj):
         show_all = self.context.get("show_all_images", False)

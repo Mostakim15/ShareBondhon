@@ -1,58 +1,129 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
+  Banknote,
   BookOpen,
+  CheckCircle2,
   Gift,
   HeartHandshake,
+  MapPin,
+  Package,
   Pill,
   Shirt,
-  Sparkles,
 } from "lucide-react";
 import BdPhoneInput from "../components/BdPhoneInput";
 import HeroVideoBackground from "../components/HeroVideoBackground";
+import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
+import { dashboardApi } from "../services/endpoints";
+import { fmtDateTime } from "../utils/format";
 
-const PLEDGE_STORAGE_KEY = "sharebondhon_donation_pledges_v1";
+const PURPOSES = [
+  { key: "MEDICINE_FUND", bn: "ওষুধ সহায়তা ফান্ড", en: "Medicine Support Fund" },
+  { key: "EDUCATION_BOOKS", bn: "বই ও শিক্ষা সহায়তা", en: "Books & Education" },
+  { key: "WINTER_CLOTHES", bn: "কাপড় ও শীতবস্ত্র", en: "Clothing & Winter Relief" },
+  { key: "EMERGENCY_RELIEF", bn: "জরুরি মানবিক সহায়তা", en: "Emergency Relief" },
+  { key: "GENERAL_WELFARE", bn: "সাধারণ সামাজিক কল্যাণ", en: "General Social Welfare" },
+];
 
-// অনুদান (Donation) পেজ — সামাজিক বার্তা, গাইড ও অনুদান প্রস্তাব ফর্ম
+const QUICK_AMOUNTS = [100, 500, 1000, 5000];
+
+// অনুদান (Donation) পেজ — টাকা অনুদান (উদ্দেশ্য ও বার্তাসহ) এবং পণ্য/বাল্ক অনুদান (বাধ্যতামূলক পিকআপ ঠিকানাসহ)
 export default function DonationPage({ onNotify, onNavigate }) {
-  const { lang, fmtDigits } = useLang();
+  const { isAuthenticated, user } = useAuth();
+  const { lang, fmtDigits, fmtMoney } = useLang();
   const isBn = lang === "bn";
+  const tr = (bn, en) => (isBn ? bn : en);
 
-  const [pledges, setPledges] = useState(() => {
+  const [mode, setMode] = useState("MONEY"); // "MONEY" | "PRODUCT"
+  const [submitting, setSubmitting] = useState(false);
+  const [lastRef, setLastRef] = useState(null);
+  const [myDonations, setMyDonations] = useState([]);
+
+  const [donorName, setDonorName] = useState(user?.customer_profile?.full_name || user?.username || "");
+  const [phone, setPhone] = useState(user?.customer_profile?.phone || "");
+  const [message, setMessage] = useState("");
+
+  // Money fields
+  const [amount, setAmount] = useState("500");
+  const [purpose, setPurpose] = useState("GENERAL_WELFARE");
+  const [paymentMethod, setPaymentMethod] = useState("BKASH");
+  const [txRef, setTxRef] = useState("");
+
+  // Product / Bulk fields
+  const [itemCategory, setItemCategory] = useState("BOOKS");
+  const [itemTitle, setItemTitle] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [condition, setCondition] = useState("GOOD");
+  const [pickupAddress, setPickupAddress] = useState("");
+
+  const loadMyDonations = useCallback(async () => {
+    if (!isAuthenticated) return;
     try {
-      const saved = localStorage.getItem(PLEDGE_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      const res = await dashboardApi.myDonations();
+      setMyDonations(res?.results || []);
     } catch {
-      return [];
+      setMyDonations([]);
     }
-  });
-  const [form, setForm] = useState({
-    donorName: "",
-    phone: "",
-    city: "Dhaka",
-    category: "BOOKS",
-    itemTitle: "",
-    note: "",
-  });
+  }, [isAuthenticated]);
 
-  const handleSubmit = (e) => {
+  useEffect(() => {
+    loadMyDonations();
+  }, [loadMyDonations]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const entry = {
-      id: `${Date.now()}`,
-      ...form,
-      createdAt: new Date().toLocaleDateString(isBn ? "bn-BD" : "en-US"),
-    };
-    const next = [entry, ...pledges].slice(0, 6);
-    setPledges(next);
-    localStorage.setItem(PLEDGE_STORAGE_KEY, JSON.stringify(next));
-    setForm({ donorName: "", phone: "", city: "Dhaka", category: "BOOKS", itemTitle: "", note: "" });
-    onNotify(
-      isBn
-        ? "আপনার অনুদানের আগ্রহ সংরক্ষিত হয়েছে! (ডোনেশন মডিউল চালু হলে সরাসরি যোগাযোগ করা হবে)"
-        : "Your donation pledge is saved! Our team will reach out once the donations module goes live.",
-      "success"
-    );
+    setSubmitting(true);
+    try {
+      const payload =
+        mode === "MONEY"
+          ? {
+              donation_type: "MONEY",
+              donor_name: donorName.trim(),
+              phone,
+              amount: String(Number(amount || 0).toFixed(2)),
+              purpose,
+              payment_method: paymentMethod,
+              transaction_ref: txRef.trim(),
+              message: message.trim(),
+            }
+          : {
+              donation_type: "PRODUCT",
+              donor_name: donorName.trim(),
+              phone,
+              item_category: itemCategory,
+              item_title: itemTitle.trim(),
+              quantity: Math.max(1, Number(quantity || 1)),
+              condition,
+              pickup_address: pickupAddress.trim(),
+              message: message.trim(),
+            };
+
+      const created = await dashboardApi.submitDonation(payload);
+      setLastRef(created);
+      setMessage("");
+      setTxRef("");
+      setItemTitle("");
+      setQuantity("1");
+      setPickupAddress("");
+      await loadMyDonations();
+      onNotify(
+        mode === "MONEY"
+          ? tr(
+              `আপনার ৳${fmtDigits(created.amount)} অনুদানের তথ্য জমা হয়েছে! রেফ: ${created.reference_code}`,
+              `Your ৳${created.amount} donation is recorded! Ref: ${created.reference_code}`
+            )
+          : tr(
+              `আপনার পণ্য অনুদানের আবেদন জমা হয়েছে! পিকআপের জন্য যোগাযোগ করা হবে। রেফ: ${created.reference_code}`,
+              `Product donation submitted! We will contact you for pickup. Ref: ${created.reference_code}`
+            ),
+        "success"
+      );
+    } catch (err) {
+      onNotify(err.message, "info");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -64,7 +135,7 @@ export default function DonationPage({ onNotify, onNavigate }) {
           style={{ marginBottom: 14 }}
           onClick={() => onNavigate("store")}
         >
-          {isBn ? "← মার্কেটে ফিরুন" : "← Back to Store"}
+          {tr("← মার্কেটে ফিরুন", "← Back to Store")}
         </button>
 
         {/* হিরো ব্যানার */}
@@ -73,212 +144,319 @@ export default function DonationPage({ onNotify, onNavigate }) {
           <span className="hero-eyebrow" style={{ marginBottom: 14 }}>
             <HeartHandshake size={16} />
             <span>
-              {isBn ? "বিনামূল্যে শেয়ার ও মানবিক সহায়তা" : "Free Sharing & Social Impact"}
+              {tr("অর্থ ও পণ্য অনুদান — মানবিক শেয়ারবন্ধন", "Money & Bulk Product Donations")}
             </span>
           </span>
           <h1>
-            {isBn
-              ? "আপনার একটি অপ্রয়োজনীয় জিনিস, কারও বড় প্রয়োজন"
-              : "One Usable Item You Share Can Change Someone's Day"}
+            {tr(
+              "আপনার সামান্য সহায়তা, কারও জীবনের বড় ভরসা",
+              "Your Generosity Reaches Real People Across Bangladesh"
+            )}
           </h1>
           <p>
-            {isBn
-              ? "শেয়ারবন্ধন বিশ্বাস করে—অনেক ভালো বই, পরিচ্ছন্ন কাপড় ও প্রয়োজনীয় সামগ্রী অযথা পড়ে থাকে, অথচ অসংখ্য শিক্ষার্থী ও পরিবার সেগুলো কিনতে পারে না। আপনার অনুদান কোনো ফি ছাড়াই সরাসরি প্রয়োজনী মানুষের কাছে পৌঁছে দেওয়াই আমাদের লক্ষ্য।"
-              : "Too many usable books, clean clothes, and everyday essentials go unused while families and students struggle to afford them. ShareBondhon's donation initiative keeps giving completely free and matches items with verified recipients across Bangladesh."}
+            {tr(
+              "আপনি চাইলে নির্দিষ্ট উদ্দেশ্য ও বার্তাসহ সরাসরি টাকা অনুদান দিতে পারেন অথবা বাসা/প্রতিষ্ঠান থেকে বই, কাপড় ও প্রয়োজনীয় পণ্য (১টি বা বাল্ক পরিমাণে) দান করতে পারেন।",
+              "Donate money with a specific purpose and message, or share usable items and bulk quantities directly from your home or organization."
+            )}
           </p>
         </div>
 
-        {/* ৩ ধাপে কীভাবে কাজ করে */}
-        <div className="panel-card">
-          <h3>{isBn ? "অনুদান প্রক্রিয়া কীভাবে কাজ করে?" : "How Donation Works"}</h3>
-          <div className="mission-grid">
-            <div className="mission-pillar">
-              <div className="donation-step-num numeric">{fmtDigits(1)}</div>
-              <h3>{isBn ? "পণ্যের তথ্য দিন" : "Share Item Details"}</h3>
-              <p>
-                {isBn
-                  ? "কী দান করতে চান, তার বর্তমান অবস্থা ও আপনার এলাকা উল্লেখ করে সংক্ষিপ্ত ফর্মটি পূরণ করুন।"
-                  : "List the item name, condition, category, and your city/area through a simple form."}
-              </p>
-            </div>
-            <div className="mission-pillar">
-              <div className="donation-step-num numeric">{fmtDigits(2)}</div>
-              <h3>{isBn ? "যাচাই ও প্রাপক মিলানো" : "Verification & Matching"}</h3>
-              <p>
-                {isBn
-                  ? "আমাদের মডারেটর ও সহযোগী সংস্থা (NGO) পণ্যের মান যাচাই করে সঠিক প্রাপকের সাথে মিলিয়ে দেয়।"
-                  : "Moderators and partner NGOs review usability and match donations with verified recipients."}
-              </p>
-            </div>
-            <div className="mission-pillar">
-              <div className="donation-step-num numeric">{fmtDigits(3)}</div>
-              <h3>{isBn ? "সঠিক হাতে পৌঁছে দেওয়া" : "Safe Handover"}</h3>
-              <p>
-                {isBn
-                  ? "কোনো প্ল্যাটফর্ম চার্জ ছাড়াই অনুদান পৌঁছে দেওয়া হয়। দাতা সম্পূর্ণ স্বচ্ছতার সাথে আপডেট পাবেন।"
-                  : "Items are delivered with zero platform fee for donations and transparent status updates."}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* কী কী অনুদান করা যাবে */}
-        <div className="kpi-grid">
-          <div className="kpi-card">
-            <BookOpen size={24} color="#b45309" />
-            <h4 style={{ marginTop: 8 }}>{isBn ? "বই ও শিক্ষা উপকরণ" : "Books & Study Gear"}</h4>
-            <p style={{ fontSize: "0.84rem", color: "var(--color-text-muted)", marginTop: 4 }}>
-              {isBn
-                ? "একাডেমিক বই, গল্পের বই, নোটবুক, ব্যাগ ও ক্যালকুলেটর।"
-                : "Textbooks, story books, notebooks, bags, and calculators."}
-            </p>
-          </div>
-          <div className="kpi-card">
-            <Shirt size={24} color="#7e22ce" />
-            <h4 style={{ marginTop: 8 }}>{isBn ? "পরিচ্ছন্ন কাপড়" : "Clean Clothing"}</h4>
-            <p style={{ fontSize: "0.84rem", color: "var(--color-text-muted)", marginTop: 4 }}>
-              {isBn
-                ? "ধোয়া ও পরিধানযোগ্য শিশু, নারী ও পুরুষের পোশাক ও শীতবস্ত্র।"
-                : "Washed, wearable clothes and winter wear for all ages."}
-            </p>
-          </div>
-          <div className="kpi-card">
-            <Gift size={24} color="#15803d" />
-            <h4 style={{ marginTop: 8 }}>{isBn ? "দৈনন্দিন সামগ্রী" : "Daily Essentials"}</h4>
-            <p style={{ fontSize: "0.84rem", color: "var(--color-text-muted)", marginTop: 4 }}>
-              {isBn
-                ? "সচল স্টাডি ল্যাম্প, রান্নাঘরের জিনিস বা প্রয়োজনীয় গ্যাজেট।"
-                : "Working study lamps, household tools, and student items."}
-            </p>
-          </div>
-          <div className="kpi-card">
-            <Pill size={24} color="#0369a1" />
-            <h4 style={{ marginTop: 8 }}>{isBn ? "নিরাপদ ওষুধ সহায়তা" : "Compliant Medicine"}</h4>
-            <p style={{ fontSize: "0.84rem", color: "var(--color-text-muted)", marginTop: 4 }}>
-              {isBn
-                ? "শুধুমাত্র সিল করা, মেয়াদযুক্ত এবং অনুমোদিত ফার্মেসির তদারকিতে।"
-                : "Sealed, non-expired medicines handled strictly with oversight."}
-            </p>
-          </div>
-        </div>
-
-        {/* ওষুধ নিরাপত্তা সতর্কতা */}
-        <div
-          className="form-error"
-          style={{
-            display: "flex",
-            gap: 10,
-            alignItems: "flex-start",
-            padding: "14px 16px",
-            marginBottom: 22,
-          }}
-        >
-          <AlertTriangle size={20} style={{ flexShrink: 0, marginTop: 2 }} />
-          <div>
-            <strong>{isBn ? "গুরুত্বপূর্ণ নিরাপত্তা নির্দেশনা:" : "Important Safety Notice:"}</strong>{" "}
-            {isBn
-              ? "মেয়াদোত্তীর্ণ, খোলা প্যাকেট বা অসঠিকভাবে সংরক্ষিত কোনো ওষুধ অনুদান বা বিক্রয়ের জন্য কখনোই গ্রহণ করা হয় না।"
-              : "Expired, opened, or improperly stored medicines are strictly prohibited from donation or resale."}
-          </div>
-        </div>
-
-        {/* অনুদান আগ্রহ ফর্ম (Preview / Local Pledge) */}
-        <div className="form-grid">
+        {/* ২-ধরনের অনুদান সিলেক্টর ও ফর্ম */}
+        <div className="form-grid" style={{ alignItems: "start" }}>
           <form onSubmit={handleSubmit} className="panel-card">
-            <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Sparkles size={18} color="var(--color-cta)" />
-              <span>
-                {isBn ? "অনুদানের আগ্রহ জানান (Preview Form)" : "Submit a Donation Pledge (Preview)"}
-              </span>
+            <h3 style={{ marginBottom: 12 }}>
+              {tr("অনুদানের ধরন বেছে নিন", "Choose Donation Type")}
             </h3>
-            <p style={{ fontSize: "0.85rem", color: "var(--color-text-muted)", marginBottom: 14 }}>
-              {isBn
-                ? "ভবিষ্যতের dedicated 'donations' ব্যাকএন্ড মডিউল চালু হওয়ার আগ পর্যন্ত এই ফর্মটি আপনার ব্রাউজারে ডেমো হিসেবে সংরক্ষণ হবে।"
-                : "Until the dedicated backend `donations` app launches, pledges submitted here are stored locally as a preview."}
-            </p>
-            <div className="form-grid">
+
+            <div className="form-grid" style={{ gap: 10, marginBottom: 16 }}>
+              <button
+                type="button"
+                onClick={() => setMode("MONEY")}
+                className={`kyc-tier-card ${mode === "MONEY" ? "is-active" : ""}`}
+                style={{ padding: "14px 14px", gap: 6 }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, color: "var(--color-primary-dark)" }}>
+                  <Banknote size={19} />
+                  <span>{tr("টাকা অনুদান", "Donate Money")}</span>
+                </div>
+                <div style={{ fontSize: "0.78rem", color: "var(--color-text-muted)" }}>
+                  {tr("উদ্দেশ্য ও বার্তাসহ — পিকআপ ঠিকানা লাগবে না।", "With purpose & message — no pickup address needed.")}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMode("PRODUCT")}
+                className={`kyc-tier-card ${mode === "PRODUCT" ? "is-active" : ""}`}
+                style={{ padding: "14px 14px", gap: 6 }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, color: "var(--color-primary-dark)" }}>
+                  <Package size={19} />
+                  <span>{tr("পণ্য / বাল্ক অনুদান", "Donate Items / Bulk")}</span>
+                </div>
+                <div style={{ fontSize: "0.78rem", color: "var(--color-text-muted)" }}>
+                  {tr("বই, কাপড় বা বাল্ক সামগ্রী — পিকআপ ঠিকানা বাধ্যতামূলক।", "Items or bulk quantities — pickup address required.")}
+                </div>
+              </button>
+            </div>
+
+            {lastRef && (
+              <div
+                style={{
+                  background: "#ecfdf5",
+                  border: "1px solid #6ee7b7",
+                  color: "#065f46",
+                  borderRadius: 12,
+                  padding: "10px 12px",
+                  marginBottom: 14,
+                  display: "flex",
+                  gap: 8,
+                  alignItems: "center",
+                  fontSize: "0.86rem",
+                }}
+              >
+                <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+                <span>
+                  {tr("ধন্যবাদ! আপনার রেফারেন্স কোড:", "Thank you! Your reference code:")}{" "}
+                  <strong className="numeric">{lastRef.reference_code}</strong>
+                </span>
+              </div>
+            )}
+
+            {/* দাতার সাধারণ তথ্য */}
+            <div className="form-grid" style={{ gap: 10 }}>
               <div className="form-field">
-                <label>{isBn ? "আপনার নাম *" : "Your name *"}</label>
-                <input
-                  required
-                  value={form.donorName}
-                  onChange={(e) => setForm({ ...form, donorName: e.target.value })}
-                />
+                <label>{tr("আপনার নাম *", "Your Name *")}</label>
+                <input required value={donorName} onChange={(e) => setDonorName(e.target.value)} placeholder={tr("পূর্ণ নাম", "Full name")} />
               </div>
               <div className="form-field">
-                <label>{isBn ? "ফোন নম্বর *" : "Phone *"}</label>
-                <BdPhoneInput
-                  required
-                  value={form.phone}
-                  onChange={(val) => setForm({ ...form, phone: val })}
-                />
+                <label>{tr("ফোন নম্বর *", "Phone Number *")}</label>
+                <BdPhoneInput required value={phone} onChange={setPhone} />
               </div>
             </div>
-            <div className="form-grid">
-              <div className="form-field">
-                <label>{isBn ? "শহর / জেলা" : "City / District"}</label>
-                <input
-                  value={form.city}
-                  onChange={(e) => setForm({ ...form, city: e.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <label>{isBn ? "ক্যাটাগরি" : "Category"}</label>
-                <select
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
-                >
-                  <option value="BOOKS">{isBn ? "বই" : "Books"}</option>
-                  <option value="CLOTHES">{isBn ? "কাপড়" : "Clothes"}</option>
-                  <option value="ESSENTIALS">{isBn ? "নিত্যপ্রয়োজনীয়" : "Essentials"}</option>
-                  <option value="MEDICINE">{isBn ? "মেয়াদযুক্ত ওষুধ" : "Sealed Medicine"}</option>
-                </select>
-              </div>
-            </div>
+
+            {mode === "MONEY" ? (
+              <>
+                <div className="form-field">
+                  <label>{tr("অনুদানের উদ্দেশ্য (Purpose) *", "Donation Purpose *")}</label>
+                  <select value={purpose} onChange={(e) => setPurpose(e.target.value)}>
+                    {PURPOSES.map((p) => (
+                      <option key={p.key} value={p.key}>{isBn ? p.bn : p.en}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label>{tr("পরিমাণ (৳) *", "Amount (৳) *")}</label>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+                    {QUICK_AMOUNTS.map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        className={`panel-tab ${Number(amount) === amt ? "active" : ""}`}
+                        style={{ height: 34, fontSize: "0.82rem" }}
+                        onClick={() => setAmount(String(amt))}
+                      >
+                        {fmtMoney(amt)}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="500"
+                  />
+                </div>
+
+                <div className="form-grid" style={{ gap: 10 }}>
+                  <div className="form-field">
+                    <label>{tr("পেমেন্ট মাধ্যম", "Payment Method")}</label>
+                    <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                      <option value="BKASH">bKash</option>
+                      <option value="NAGAD">Nagad</option>
+                      <option value="BANK">{tr("ব্যাংক ট্রান্সফার", "Bank Transfer")}</option>
+                      <option value="CASH">{tr("সরাসরি / ক্যাশ", "Cash / Handover")}</option>
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label>{tr("ট্রানজ্যাকশন আইডি (ঐচ্ছিক)", "Transaction ID (Optional)")}</label>
+                    <input value={txRef} onChange={(e) => setTxRef(e.target.value)} placeholder="TrxID..." />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="form-grid" style={{ gap: 10 }}>
+                  <div className="form-field">
+                    <label>{tr("পণ্যের ক্যাটাগরি", "Item Category")}</label>
+                    <select value={itemCategory} onChange={(e) => setItemCategory(e.target.value)}>
+                      <option value="BOOKS">{tr("বই ও খাতা", "Books")}</option>
+                      <option value="CLOTHES">{tr("কাপড় ও শীতবস্ত্র", "Clothes")}</option>
+                      <option value="MEDICINE">{tr("ওষুধ (মেয়াদযুক্ত ও সিলড)", "Medicine (Sealed & Valid)")}</option>
+                      <option value="OTHER">{tr("অন্যান্য প্রয়োজনীয় সামগ্রী", "Other Essentials")}</option>
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label>{tr("পরিমাণ / সংখ্যা (বাল্ক সমর্থিত) *", "Quantity (Bulk supported) *")}</label>
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={quantity}
+                      onChange={(e) => setQuantity(e.target.value)}
+                      placeholder="1, 20, 50..."
+                    />
+                  </div>
+                </div>
+
+                <div className="form-grid" style={{ gap: 10 }}>
+                  <div className="form-field">
+                    <label>{tr("পণ্যের নাম / বিবরণ *", "Item Title *")}</label>
+                    <input
+                      required
+                      value={itemTitle}
+                      onChange={(e) => setItemTitle(e.target.value)}
+                      placeholder={tr("যেমন: ২০টি একাডেমিক বই / ৫০টি শীতের কাপড়", "e.g. 20 textbooks / 50 winter jackets")}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label>{tr("অবস্থা (Condition)", "Condition")}</label>
+                    <select value={condition} onChange={(e) => setCondition(e.target.value)}>
+                      <option value="NEW">{tr("নতুন", "New")}</option>
+                      <option value="GOOD">{tr("ভালো", "Good")}</option>
+                      <option value="USED">{tr("ব্যবহৃত (ব্যবহারযোগ্য)", "Used (Usable)")}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-field">
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <MapPin size={14} color="var(--color-primary)" />
+                    <span>{tr("পিকআপ ঠিকানা * (পণ্য অনুদানের জন্য বাধ্যতামূলক)", "Pickup Address * (Required for product donations)")}</span>
+                  </label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={pickupAddress}
+                    onChange={(e) => setPickupAddress(e.target.value)}
+                    placeholder={tr("বাসা/অফিস, রোড, এলাকা, জেলা ও ল্যান্ডমার্ক লিখুন", "House/Office, Road, Area, District & landmark")}
+                  />
+                </div>
+              </>
+            )}
+
             <div className="form-field">
-              <label>{isBn ? "কী দান করতে চান? *" : "Item title *"}</label>
-              <input
-                required
-                value={form.itemTitle}
-                onChange={(e) => setForm({ ...form, itemTitle: e.target.value })}
-                placeholder={isBn ? "যেমন: ১০টি HSC পদার্থবিজ্ঞান বই" : "e.g. 5 academic textbooks"}
-              />
-            </div>
-            <div className="form-field">
-              <label>{isBn ? "অবস্থা / নোট" : "Condition / notes"}</label>
+              <label>
+                {mode === "MONEY"
+                  ? tr("কী উদ্দেশ্যে দিচ্ছেন / বার্তা (ঐচ্ছিক)", "Purpose Message / Note (Optional)")
+                  : tr("অতিরিক্ত নির্দেশনা / সময় (ঐচ্ছিক)", "Pickup Note / Message (Optional)")}
+              </label>
               <textarea
                 rows={2}
-                value={form.note}
-                onChange={(e) => setForm({ ...form, note: e.target.value })}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder={
+                  mode === "MONEY"
+                    ? tr("যেমন: অসহায় শিক্ষার্থীদের বই কেনার জন্য...", "e.g. For students' academic books...")
+                    : tr("যেমন: বিকেল ৫টার পর পিকআপ করলে সুবিধা হবে", "e.g. Available for pickup after 5 PM")
+                }
               />
             </div>
-            <button type="submit" className="btn-cta">
-              <HeartHandshake size={18} />
-              <span>{isBn ? "অনুদান আগ্রহ জমা দিন" : "Save Donation Pledge"}</span>
+
+            <button type="submit" className="btn-cta" style={{ width: "100%" }} disabled={submitting}>
+              <Gift size={17} />
+              <span>
+                {submitting
+                  ? tr("জমা হচ্ছে...", "Submitting...")
+                  : mode === "MONEY"
+                    ? tr(`অনুদান জমা দিন (${fmtMoney(amount || 0)})`, `Submit Money Donation (${fmtMoney(amount || 0)})`)
+                    : tr("পণ্য অনুদান ও পিকআপ অনুরোধ পাঠান", "Submit Product Donation & Pickup")}
+              </span>
             </button>
           </form>
 
-          <div className="panel-card">
-            <h3>{isBn ? "সাম্প্রতিক অনুদান অঙ্গীকারসমূহ" : "Your Saved Donation Pledges"}</h3>
-            {pledges.length === 0 ? (
-              <p style={{ color: "var(--color-text-muted)", fontSize: "0.9rem" }}>
-                {isBn
-                  ? "আপনি এখনো কোনো অনুদান আগ্রহ জমা দেননি। বাম পাশের ফর্মটি দিয়ে প্রথম শেয়ার শুরু করুন।"
-                  : "No saved pledges yet. Use the form on the left to submit your first pledge."}
-              </p>
-            ) : (
-              <div className="list-stack">
-                {pledges.map((p) => (
-                  <div key={p.id} className="list-row-card">
-                    <div>
-                      <strong>{p.itemTitle}</strong>
-                      <div style={{ fontSize: "0.82rem", color: "var(--color-text-muted)" }}>
-                        {p.donorName} · {p.city} · {p.category} ({p.createdAt})
+          {/* ডান কলাম: গাইড + আমার অনুদান ইতিহাস */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div className="panel-card" style={{ marginBottom: 0 }}>
+              <h3>{tr("কী কী দান করতে পারবেন?", "What You Can Donate")}</h3>
+              <div className="list-stack" style={{ fontSize: "0.88rem" }}>
+                <div className="list-row-card" style={{ background: "#fff" }}>
+                  <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                    <Banknote size={17} color="#0f766e" />
+                    {tr("টাকা অনুদান (নির্দিষ্ট উদ্দেশ্য ও বার্তাসহ)", "Money Donations (Purpose & Message)")}
+                  </span>
+                </div>
+                <div className="list-row-card" style={{ background: "#fff" }}>
+                  <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                    <BookOpen size={17} color="#b45309" />
+                    {tr("একাডেমিক ও গল্পের বই (একক বা বাল্ক)", "Academic & Story Books (Single or Bulk)")}
+                  </span>
+                </div>
+                <div className="list-row-card" style={{ background: "#fff" }}>
+                  <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                    <Shirt size={17} color="#7e22ce" />
+                    {tr("পরিষ্কার কাপড় ও শীতবস্ত্র", "Clean Clothes & Winter Wear")}
+                  </span>
+                </div>
+                <div className="list-row-card" style={{ background: "#fff" }}>
+                  <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                    <Pill size={17} color="#0369a1" />
+                    {tr("সিলড ও মেয়াদযুক্ত ওষুধ (যাচাই সাপেক্ষে)", "Sealed Valid Medicines (Reviewed)")}
+                  </span>
+                </div>
+              </div>
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: "9px 11px",
+                  borderRadius: 10,
+                  background: "#fffbeb",
+                  border: "1px solid #fcd34d",
+                  fontSize: "0.79rem",
+                  color: "#92400e",
+                  display: "flex",
+                  gap: 7,
+                  alignItems: "flex-start",
+                }}
+              >
+                <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  {tr(
+                    "টাকা অনুদানে কোনো পিকআপ ঠিকানা লাগবে না। পণ্য/বাল্ক অনুদানে আমাদের টিম সংগ্রহের জন্য অবশ্যই পিকআপ ঠিকানা লাগবে।",
+                    "Money donations never require a pickup address. Product/bulk donations require a pickup address so our team can collect them."
+                  )}
+                </span>
+              </div>
+            </div>
+
+            {myDonations.length > 0 && (
+              <div className="panel-card" style={{ marginBottom: 0 }}>
+                <h3 style={{ fontSize: "0.96rem" }}>
+                  {tr("আমার অনুদানসমূহ", "My Donations")} ({fmtDigits(myDonations.length)})
+                </h3>
+                <div className="list-stack">
+                  {myDonations.slice(0, 6).map((d) => (
+                    <div key={d.id} className="list-row-card" style={{ background: "#fff" }}>
+                      <div>
+                        <strong className="numeric" style={{ fontSize: "0.86rem" }}>{d.reference_code}</strong>
+                        <div style={{ fontSize: "0.78rem", color: "var(--color-text-muted)" }}>
+                          {d.donation_type === "MONEY"
+                            ? `${fmtMoney(d.amount)} · ${d.purpose}`
+                            : `${d.item_title} ×${fmtDigits(d.quantity)}`}
+                        </div>
+                        <div className="numeric" style={{ fontSize: "0.7rem", color: "var(--color-text-subtle)" }}>
+                          {fmtDateTime(d.created_at, isBn)}
+                        </div>
                       </div>
+                      <span className={`status-pill ${d.status.toLowerCase()}`}>{d.status}</span>
                     </div>
-                    <span className="status-pill pending">{isBn ? "সংরক্ষিত" : "Saved"}</span>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
           </div>

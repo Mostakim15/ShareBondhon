@@ -5,6 +5,7 @@ import {
   CreditCard,
   Eye,
   FolderTree,
+  Gift,
   Megaphone,
   Package,
   RotateCcw,
@@ -20,6 +21,7 @@ import { SeeMoreBar, useListLimits } from "../components/ListControls";
 import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { PayoutDetailsGrid } from "../components/PayoutFields";
 import ManagerAutoShippingTab from "./ManagerAutoShippingTab";
+import ManagerDonationsTab from "./ManagerDonationsTab";
 import ManagerFulfillmentDetailPage from "./ManagerFulfillmentDetailPage";
 import ManagerOffersTab from "./ManagerOffersTab";
 import ManagerRefundsTab from "./ManagerRefundsTab";
@@ -72,6 +74,8 @@ export default function ManagerDashboard({
   const [complaintSearch, setComplaintSearch] = useState("");
   const [auditSearch, setAuditSearch] = useState("");
   const [refundAppeals, setRefundAppeals] = useState([]);
+  const [donations, setDonations] = useState([]);
+  const [donationStats, setDonationStats] = useState({});
   const [payoutSearch, setPayoutSearch] = useState("");
   const [payoutFilter, setPayoutFilter] = useState("ALL");
   const [payoutRequests, setPayoutRequests] = useState([]);
@@ -154,6 +158,7 @@ export default function ManagerDashboard({
       logs,
       payoutList,
       refundList,
+      donationList,
     ] = await Promise.all([
       dashboardApi.overview().catch(() => null),
       dashboardApi.users().catch(() => ({ results: [] })),
@@ -173,6 +178,7 @@ export default function ManagerDashboard({
       auditLogsApi.list().catch(() => []),
       walletsApi.managePayouts().catch(() => ({ results: [] })),
       paymentsApi.manageRefundRequests().catch(() => ({ results: [] })),
+      dashboardApi.manageDonations().catch(() => ({ results: [], stats: {} })),
     ]);
     setOverview(ov);
     setUsers(unwrapList(uList));
@@ -208,6 +214,8 @@ export default function ManagerDashboard({
     setAuditLogs(unwrapList(logs));
     setPayoutRequests(unwrapList(payoutList));
     setRefundAppeals(unwrapList(refundList));
+    setDonations(unwrapList(donationList));
+    setDonationStats(donationList?.stats || {});
     setInitialLoading(false);
   }, []);
 
@@ -455,6 +463,12 @@ export default function ManagerDashboard({
               badge: complaints.filter((c) => c.status === "OPEN").length,
             },
             { id: "offers", label: tr("অফার ও নোটিশ", "Offers & Ads"), icon: Megaphone, badge: 0 },
+            {
+              id: "donations",
+              label: tr("অনুদান", "Donations"),
+              icon: Gift,
+              badge: donations.filter((d) => d.status === "PENDING").length,
+            },
             { id: "audit", label: tr("অডিট লগ", "Audit Logs"), icon: Shield, badge: 0 },
           ].map((item) => {
             const Icon = item.icon;
@@ -1633,6 +1647,15 @@ export default function ManagerDashboard({
         })()}
 
         {tab === "offers" && <ManagerOffersTab onNotify={onNotify} />}
+
+        {tab === "donations" && (
+          <ManagerDonationsTab
+            donations={donations}
+            stats={donationStats}
+            onChanged={loadAll}
+            onNotify={onNotify}
+          />
+        )}
 
         {tab === "auto-shipping" && (
           <ManagerAutoShippingTab

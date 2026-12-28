@@ -329,6 +329,17 @@ export const auditLogsApi = {
 export const dashboardApi = {
   overview: () => apiRequest("/dashboard/"),
   offers: () => apiRequest("/dashboard/offers/", { auth: false }),
+  submitDonation: (data) =>
+    apiRequest("/dashboard/donations/", { method: "POST", body: data }),
+  myDonations: () => apiRequest("/dashboard/donations/my/"),
+  manageDonations: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== "" && v != null)
+    ).toString();
+    return apiRequest(`/dashboard/manage/donations/${qs ? `?${qs}` : ""}`);
+  },
+  updateDonation: (id, data) =>
+    apiRequest(`/dashboard/manage/donations/${id}/`, { method: "PATCH", body: data }),
   manageOffers: () => apiRequest("/dashboard/manage/offers/"),
   createOffer: (data) => apiRequest("/dashboard/manage/offers/", { method: "POST", body: data }),
   updateOffer: (id, data) =>

@@ -41,6 +41,10 @@ class Product(BaseModel):
     brand = models.CharField(max_length=150, blank=True, default="")
     condition = models.CharField(max_length=20, choices=Condition.choices)
     price = models.DecimalField(max_digits=12, decimal_places=2)
+    original_price = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    is_free = models.BooleanField(default=False, db_index=True)
     status = models.CharField(
         max_length=30,
         choices=Status.choices,
@@ -61,6 +65,14 @@ class Product(BaseModel):
             models.Index(fields=["subcategory", "status"], name="idx_products_subcat_status"),
             models.Index(fields=["created_at"], name="idx_products_created_at"),
         ]
+
+    @property
+    def discount_percent(self) -> int:
+        if self.is_free or (self.price is not None and self.price == Decimal("0.00")):
+            return 100
+        if self.original_price and self.original_price > self.price and self.price >= Decimal("0.00"):
+            return int(round(((self.original_price - self.price) / self.original_price) * 100))
+        return 0
 
     def __str__(self):
         return f"{self.title} ({self.status})"

@@ -31,6 +31,20 @@ export function normalizeProduct(item) {
     statusChip = year ? `মেয়াদ: ${year}` : "যাচাইকৃত ওষুধ";
   }
 
+  const priceNum = Number(item.price || 0);
+  const origNum = item.original_price != null ? Number(item.original_price) : null;
+  const isFree = Boolean(item.is_free) || priceNum === 0;
+  const discountPct = Number(
+    item.discount_percent ??
+      (origNum && origNum > priceNum && priceNum > 0
+        ? Math.round(((origNum - priceNum) / origNum) * 100)
+        : isFree
+          ? 100
+          : 0)
+  );
+  const originalPrice = origNum && origNum > priceNum ? origNum : null;
+  const discountText = isFree ? "FREE" : discountPct > 0 ? `-${discountPct}%` : null;
+
   return {
     id: item.id,
     isLive: true,
@@ -40,9 +54,11 @@ export function normalizeProduct(item) {
     sellerId: item.seller_id,
     title: item.title,
     sellerName: item.shop_name || "শেয়ারবন্ধন বিক্রেতা",
-    price: Number(item.price || 0),
-    originalPrice: null,
-    discountText: null,
+    price: priceNum,
+    isFree,
+    originalPrice,
+    discountPercent: discountPct,
+    discountText,
     stock: Number(item.available_quantity ?? 0),
     condition: item.condition,
     statusChip,

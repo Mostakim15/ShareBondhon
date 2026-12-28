@@ -273,36 +273,24 @@ export default function SellerKycPanel({ seller, docs = [], onReload, onNotify }
 
     return (
       <div className="panel-card">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 10,
-            flexWrap: "wrap",
-            marginBottom: 16,
-          }}
-        >
-          <div>
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
             <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 7 }}>
               <ShieldCheck size={18} color="var(--color-primary)" />
               {tr("বিক্রেতা KYC ও ভেরিফিকেশন", "Seller KYC & Verification")}
             </h3>
-            <p style={{ margin: "4px 0 0", fontSize: "0.84rem", color: "var(--color-text-muted)" }}>
-              {tr(
-                "আপনার বিক্রেতার ধরন বেছে নিন এবং ভেতরে গিয়ে প্রয়োজনীয় তথ্য যোগ করুন।",
-                "Select your seller type below to open and fill in the required verification details."
-              )}
-            </p>
+            {kycComplete && (
+              <span className="status-pill verified" style={{ fontSize: "0.72rem" }}>
+                {tr("KYC সম্পূর্ণ ✓", "KYC Complete ✓")}
+              </span>
+            )}
           </div>
-          <span
-            className={`status-pill ${kycComplete ? "verified" : "pending"}`}
-            style={{ fontSize: "0.72rem" }}
-          >
-            {kycComplete
-              ? tr("KYC সম্পূর্ণ ✓", "KYC Complete ✓")
-              : `${savedTier} · ${tr(`${fmtDigits(missingItems.length)}টি বাকি`, `${missingItems.length} left`)}`}
-          </span>
+          <p style={{ margin: "4px 0 0", fontSize: "0.84rem", color: "var(--color-text-muted)" }}>
+            {tr(
+              "আপনার বিক্রেতার ধরন বেছে নিন এবং ভেতরে গিয়ে প্রয়োজনীয় তথ্য যোগ করুন।",
+              "Select your seller type below to open and fill in the required verification details."
+            )}
+          </p>
         </div>
 
         <div className="form-grid" style={{ gap: 14, marginBottom: 0 }}>
@@ -313,44 +301,11 @@ export default function SellerKycPanel({ seller, docs = [], onReload, onNotify }
                 key={card.key}
                 type="button"
                 onClick={() => openTierForm(card.key)}
-                style={{
-                  textAlign: "left",
-                  padding: "20px 18px",
-                  borderRadius: 14,
-                  border: `2px solid ${card.active ? "var(--color-primary)" : "var(--color-border)"}`,
-                  background: card.active ? "var(--color-primary-tint)" : "#fff",
-                  cursor: "pointer",
-                  display: "flex",
-                  flexDirection: "column",
-                  justifyContent: "space-between",
-                  gap: 14,
-                  transition: "border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease",
-                  boxShadow: card.active
-                    ? "0 8px 20px rgba(15, 118, 110, 0.12)"
-                    : "0 2px 8px rgba(15, 23, 42, 0.04)",
-                }}
+                className={`kyc-tier-card ${card.active ? "is-active" : ""}`}
               >
                 <div>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 8,
-                      marginBottom: 10,
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 42,
-                        height: 42,
-                        borderRadius: 12,
-                        display: "grid",
-                        placeItems: "center",
-                        background: card.active ? "var(--color-primary)" : "#f1f5f9",
-                        color: card.active ? "#fff" : "var(--color-primary)",
-                      }}
-                    >
+                  <div className="kyc-tier-card-top">
+                    <span className="kyc-tier-icon">
                       <Icon size={20} />
                     </span>
                     {card.active && (
@@ -359,30 +314,17 @@ export default function SellerKycPanel({ seller, docs = [], onReload, onNotify }
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: "1.02rem", fontWeight: 700, color: "var(--color-text)", marginBottom: 6 }}>
-                    {card.title}
-                  </div>
-                  <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--color-text-muted)", lineHeight: 1.55 }}>
-                    {card.desc}
-                  </p>
+                  <div className="kyc-tier-title">{card.title}</div>
+                  <p className="kyc-tier-desc">{card.desc}</p>
                 </div>
 
-                <div
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontSize: "0.84rem",
-                    fontWeight: 700,
-                    color: "var(--color-primary)",
-                  }}
-                >
+                <div className="kyc-tier-cta">
                   <span>
                     {card.active
                       ? tr("তথ্য দেখুন ও আপডেট করুন", "Open & Update Details")
                       : tr("নির্বাচন করে এগিয়ে যান", "Select & Continue")}
                   </span>
-                  <ArrowRight size={15} />
+                  <ArrowRight size={15} className="kyc-tier-arrow" />
                 </div>
               </button>
             );

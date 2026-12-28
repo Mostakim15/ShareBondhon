@@ -117,6 +117,9 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
   const [editingProfile, setEditingProfile] = useState(false);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [showKycModal, setShowKycModal] = useState(false);
+  const [pricingProduct, setPricingProduct] = useState(null);
+  const [pricingForm, setPricingForm] = useState({ price: "", original_price: "", is_free: false });
+  const [savingPricing, setSavingPricing] = useState(false);
   const [walletFilter, setWalletFilter] = useState("ALL"); // ALL | WITHDRAW | ADD
   const [warningSearch, setWarningSearch] = useState("");
   const [docSearch, setDocSearch] = useState("");
@@ -175,6 +178,8 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
     brand: "",
     condition: "GOOD",
     price: "",
+    original_price: "",
+    is_free: false,
     initial_stock: 5,
     author: "",
     generic_name: "",
@@ -356,7 +361,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
       setShowKycModal(true);
       return;
     }
-    if (!prodForm.title.trim() || !prodForm.price || Number(prodForm.price) <= 0 || !prodForm.subcategory) {
+    if (!prodForm.title.trim() || (!prodForm.is_free && (!prodForm.price || Number(prodForm.price) <= 0)) || !prodForm.subcategory) {
       onNotify(
         tr("পণ্যের নাম, সাব-ক্যাটাগরি ও সঠিক দাম পূরণ করুন।", "Please enter product title, subcategory, and a valid price."),
         "info"
@@ -369,7 +374,9 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
       description: prodForm.description,
       brand: prodForm.brand,
       condition: prodForm.condition,
-      price: prodForm.price,
+      is_free: Boolean(prodForm.is_free),
+      price: prodForm.is_free ? "0.00" : prodForm.price,
+      original_price: prodForm.original_price ? prodForm.original_price : null,
       initial_stock: Number(prodForm.initial_stock || 0),
     };
     if (prodType === "BOOK") {
@@ -421,7 +428,15 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
       }
       Object.values(slotFiles).forEach((s) => URL.revokeObjectURL(s.previewUrl));
       setSlotFiles({});
-      setProdForm((prev) => ({ ...prev, title: "", description: "", price: "", brand: "" }));
+      setProdForm((prev) => ({
+        ...prev,
+        title: "",
+        description: "",
+        price: "",
+        original_price: "",
+        is_free: false,
+        brand: "",
+      }));
       setShowAddProduct(false);
       await loadData();
       if (submittedOk) {
@@ -1160,11 +1175,51 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                                   )}
                                 </div>
                               </td>
-                              <td className="numeric">{fmtMoney(p.price)}</td>
+                              <td className="numeric">
+                                {p.is_free || Number(p.price) === 0 ? (
+                                  <div>
+                                    <span className="status-pill verified" style={{ fontSize: "0.7rem" }}>
+                                      {tr("ফ্রি (ডেলিভারি শুধু)", "FREE")}
+                                    </span>
+                                    {p.original_price && Number(p.original_price) > 0 && (
+                                      <div style={{ fontSize: "0.72rem", textDecoration: "line-through", color: "var(--color-text-subtle)" }}>
+                                        {fmtMoney(p.original_price)}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div>
+                                    <strong>{fmtMoney(p.price)}</strong>
+                                    {p.original_price && Number(p.original_price) > Number(p.price) && (
+                                      <div style={{ fontSize: "0.72rem", color: "#15803d", fontWeight: 700 }}>
+                                        <span style={{ textDecoration: "line-through", color: "var(--color-text-subtle)", marginRight: 4, fontWeight: 400 }}>
+                                          {fmtMoney(p.original_price)}
+                                        </span>
+                                        -{fmtDigits(p.discount_percent)}%
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
                               <td className="numeric">{fmtDigits(p.available_quantity)}</td>
                               <td><span className={`status-pill ${p.status.toLowerCase()}`}>{p.status}</span></td>
                               <td>
                                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                  <button
+                                    type="button"
+                                    className="btn-outline"
+                                    style={{ height: 32, fontSize: "0.8rem" }}
+                                    onClick={() => {
+                                      setPricingProduct(p);
+                                      setPricingForm({
+                                        is_free: Boolean(p.is_free || Number(p.price) === 0),
+                                        price: Number(p.price) > 0 ? String(p.price) : "",
+                                        original_price: p.original_price ? String(p.original_price) : "",
+                                      });
+                                    }}
+                                  >
+                                    {tr("দাম / ছাড়", "Price / Free")}
+                                  </button>
                                   <button
                                     type="button"
                                     className="btn-outline"
@@ -1356,12 +1411,81 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                     <input required value={prodForm.title} onChange={(e) => setProdForm({ ...prodForm, title: e.target.value })} />
                   </div>
                   <div className="form-field">
-                    <label>{tr("মূল্য (৳) *", "Price (৳) *")}</label>
-                    <input type="number" min="0" step="0.01" required value={prodForm.price} onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })} />
+                    <label>{tr("বিক্রয় মূল্য (৳) *", "Selling Price (৳) *")}</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required={!prodForm.is_free}
+                      disabled={prodForm.is_free}
+                      value={prodForm.is_free ? "0" : prodForm.price}
+                      onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })}
+                    />
                   </div>
                   <div className="form-field">
                     <label>{tr("প্রাথমিক স্টক", "Initial Stock")}</label>
                     <input type="number" min="0" value={prodForm.initial_stock} onChange={(e) => setProdForm({ ...prodForm, initial_stock: e.target.value })} />
+                  </div>
+                </div>
+
+                {/* ডিসকাউন্ট ও ফ্রি গিভঅ্যাওয়ে অপশন */}
+                <div
+                  style={{
+                    background: prodForm.is_free ? "#ecfdf5" : "#f8fafc",
+                    border: `1px solid ${prodForm.is_free ? "#6ee7b7" : "var(--color-border)"}`,
+                    borderRadius: 12,
+                    padding: "12px 14px",
+                    marginBottom: 14,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 10,
+                  }}
+                >
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 700, fontSize: "0.88rem", color: prodForm.is_free ? "#065f46" : "var(--color-text)" }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(prodForm.is_free)}
+                      onChange={(e) =>
+                        setProdForm((prev) => ({
+                          ...prev,
+                          is_free: e.target.checked,
+                          original_price:
+                            e.target.checked && !prev.original_price && prev.price
+                              ? prev.price
+                              : prev.original_price,
+                        }))
+                      }
+                    />
+                    <span>
+                      {tr(
+                        "পণ্যটি বিনামূল্যে (FREE) দিন — ক্রেতা শুধু ডেলিভারি চার্জ দিয়ে নিতে পারবেন",
+                        "Make this item FREE — customer pays delivery charge only"
+                      )}
+                    </span>
+                  </label>
+
+                  <div className="form-field" style={{ marginBottom: 0, maxWidth: 320 }}>
+                    <label style={{ fontSize: "0.78rem" }}>
+                      {tr("পূর্বের মূল্য / ছাড়ের আগের দাম (ঐচ্ছিক, ৳)", "Original Price before Discount (Optional, ৳)")}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="e.g. 500"
+                      value={prodForm.original_price}
+                      onChange={(e) => setProdForm({ ...prodForm, original_price: e.target.value })}
+                    />
+                    {!prodForm.is_free &&
+                      Number(prodForm.original_price) > Number(prodForm.price) &&
+                      Number(prodForm.price) > 0 && (
+                        <div style={{ fontSize: "0.76rem", color: "#15803d", fontWeight: 700, marginTop: 4 }}>
+                          {tr(
+                            `ছাড় দেখাবে: -${fmtDigits(Math.round(((Number(prodForm.original_price) - Number(prodForm.price)) / Number(prodForm.original_price)) * 100))}%`,
+                            `Discount badge: -${Math.round(((Number(prodForm.original_price) - Number(prodForm.price)) / Number(prodForm.original_price)) * 100)}%`
+                          )}
+                        </div>
+                      )}
                   </div>
                 </div>
                 <div className="form-field">
@@ -2300,6 +2424,123 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                 {otpVerifying
                   ? tr("যাচাই হচ্ছে...", "Verifying...")
                   : tr("যাচাই করে জমা দিন", "Verify & Submit")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* দ্রুত দাম / ডিসকাউন্ট / ফ্রি আপডেট মোডাল */}
+      {pricingProduct && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.55)",
+            zIndex: 1300,
+            display: "grid",
+            placeItems: "center",
+            padding: 16,
+          }}
+          onClick={() => setPricingProduct(null)}
+        >
+          <form
+            className="panel-card"
+            style={{ width: "100%", maxWidth: 460, margin: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingPricing(true);
+              try {
+                await productsApi.update(pricingProduct.id, {
+                  is_free: Boolean(pricingForm.is_free),
+                  price: pricingForm.is_free ? "0.00" : String(pricingForm.price || "0.00"),
+                  original_price: pricingForm.original_price ? String(pricingForm.original_price) : null,
+                });
+                setPricingProduct(null);
+                await loadData();
+                onNotify(
+                  pricingForm.is_free
+                    ? tr("পণ্যটি এখন ফ্রি (শুধু ডেলিভারি চার্জ) হিসেবে সেট হয়েছে!", "Product is now set to FREE (delivery fee only)!")
+                    : tr("পণ্যের মূল্য ও ছাড় আপডেট হয়েছে!", "Product price & discount updated!"),
+                  "success"
+                );
+              } catch (err) {
+                onNotify(err.message, "info");
+              } finally {
+                setSavingPricing(false);
+              }
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: "1.02rem" }}>{tr("দাম, ছাড় ও ফ্রি সেটিংস", "Price, Discount & Free Settings")}</h3>
+              <button type="button" className="btn-outline" style={{ height: 32, padding: "0 8px" }} onClick={() => setPricingProduct(null)}>
+                <X size={15} />
+              </button>
+            </div>
+            <div style={{ fontSize: "0.86rem", color: "var(--color-text-muted)", marginBottom: 12 }}>
+              <strong>{pricingProduct.title}</strong>
+            </div>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: pricingForm.is_free ? "#ecfdf5" : "#f8fafc",
+                border: `1px solid ${pricingForm.is_free ? "#6ee7b7" : "var(--color-border)"}`,
+                cursor: "pointer",
+                fontWeight: 700,
+                fontSize: "0.86rem",
+                marginBottom: 12,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={pricingForm.is_free}
+                onChange={(e) =>
+                  setPricingForm((prev) => ({
+                    ...prev,
+                    is_free: e.target.checked,
+                    original_price:
+                      e.target.checked && !prev.original_price && prev.price
+                        ? prev.price
+                        : prev.original_price,
+                  }))
+                }
+              />
+              <span>{tr("বিনামূল্যে (FREE) দিন — শুধু ডেলিভারি চার্জ", "Give away FREE — delivery fee only")}</span>
+            </label>
+            <div className="form-field">
+              <label>{tr("বিক্রয় মূল্য (৳)", "Selling Price (৳)")}</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                required={!pricingForm.is_free}
+                disabled={pricingForm.is_free}
+                value={pricingForm.is_free ? "0" : pricingForm.price}
+                onChange={(e) => setPricingForm({ ...pricingForm, price: e.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <label>{tr("পূর্বের মূল্য / Original Price (ঐচ্ছিক, ৳)", "Original Price (Optional, ৳)")}</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="e.g. 500"
+                value={pricingForm.original_price}
+                onChange={(e) => setPricingForm({ ...pricingForm, original_price: e.target.value })}
+              />
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" className="btn-outline" onClick={() => setPricingProduct(null)}>
+                {tr("বাতিল", "Cancel")}
+              </button>
+              <button type="submit" className="btn-primary" disabled={savingPricing}>
+                {savingPricing ? tr("সংরক্ষণ হচ্ছে...", "Saving...") : tr("সেভ করুন", "Save Changes")}
               </button>
             </div>
           </form>

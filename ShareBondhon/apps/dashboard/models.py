@@ -56,3 +56,69 @@ class OfferBanner(UUIDModel):
 
     def __str__(self):
         return f"[{self.banner_type}] {self.title}"
+
+
+class Donation(UUIDModel):
+    """Money donations (with purpose + message) and bulk/product donations (with required pickup address)."""
+
+    class DonationType(models.TextChoices):
+        MONEY = "MONEY", "Money Donation"
+        PRODUCT = "PRODUCT", "Product / Bulk Donation"
+
+    class Purpose(models.TextChoices):
+        MEDICINE_FUND = "MEDICINE_FUND", "Medicine Support Fund"
+        EDUCATION_BOOKS = "EDUCATION_BOOKS", "Books & Education"
+        WINTER_CLOTHES = "WINTER_CLOTHES", "Clothing & Winter Relief"
+        EMERGENCY_RELIEF = "EMERGENCY_RELIEF", "Emergency Relief"
+        GENERAL_WELFARE = "GENERAL_WELFARE", "General Social Welfare"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        CONFIRMED = "CONFIRMED", "Confirmed"
+        RECEIVED = "RECEIVED", "Received"
+        DISTRIBUTED = "DISTRIBUTED", "Distributed"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    reference_code = models.CharField(max_length=40, unique=True)
+    donor_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="donations",
+    )
+    donation_type = models.CharField(
+        max_length=20, choices=DonationType.choices, default=DonationType.PRODUCT, db_index=True
+    )
+    donor_name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=20)
+    message = models.TextField(blank=True, default="")
+
+    # Money donation fields
+    amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    purpose = models.CharField(
+        max_length=40, choices=Purpose.choices, default=Purpose.GENERAL_WELFARE
+    )
+    payment_method = models.CharField(max_length=30, blank=True, default="")
+    transaction_ref = models.CharField(max_length=100, blank=True, default="")
+
+    # Product / bulk donation fields
+    item_category = models.CharField(max_length=40, blank=True, default="")
+    item_title = models.CharField(max_length=200, blank=True, default="")
+    quantity = models.PositiveIntegerField(default=1)
+    condition = models.CharField(max_length=20, blank=True, default="GOOD")
+    pickup_address = models.TextField(blank=True, default="")
+
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True
+    )
+    manager_note = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "donations"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.reference_code} ({self.donation_type} - {self.status})"
