@@ -63,6 +63,9 @@ class ProductImageSerializer(serializers.ModelSerializer):
             request = self.context.get("request")
             url = obj.image_file.url
             return request.build_absolute_uri(url) if request else url
+        key = (obj.image_key or "").strip()
+        if key.startswith(("https://", "http://")):
+            return key
         return None
 
     def validate(self, attrs):
