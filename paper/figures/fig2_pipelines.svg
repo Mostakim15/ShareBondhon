@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 340" width="980" height="340" font-family="Inter, Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="aTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="aRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+    </marker>
+    <marker id="aOrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="980" height="340" fill="#ffffff"/>
+
+  <!-- Panel (a): Medicine & Two-Tier KYC Listing Pipeline -->
+  <rect x="14" y="14" width="952" height="142" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="30" y="36" font-size="12" font-weight="700" fill="#0f4c48">(a) Three-Layer Medicine Safety &amp; Two-Tier KYC Listing Approval Pipeline</text>
+
+  <rect x="28" y="54" width="160" height="72" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"/>
+  <text x="108" y="76" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0f172a">1. Approved Seller</text>
+  <text x="108" y="92" text-anchor="middle" font-size="9.1" fill="#475569">Draft + Pickup Address</text>
+  <text x="108" y="106" text-anchor="middle" font-size="9.1" fill="#475569">Batch, Mfg/Expiry Dates</text>
+  <text x="108" y="119" text-anchor="middle" font-size="8.8" fill="#64748b">Up to 4 Images (&#8804;4 MB)</text>
+
+  <line x1="188" y1="90" x2="213" y2="90" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="215" y="54" width="165" height="72" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"/>
+  <text x="297.5" y="76" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0f172a">2. Serializer &amp; Media</text>
+  <text x="297.5" y="92" text-anchor="middle" font-size="9.1" fill="#475569">expiry_date &gt; today</text>
+  <text x="297.5" y="106" text-anchor="middle" font-size="9.1" fill="#475569">Magic-byte JPEG/PNG/WebP</text>
+  <text x="297.5" y="119" text-anchor="middle" font-size="8.8" fill="#64748b">400 JSON on violation</text>
+
+  <line x1="380" y1="90" x2="405" y2="90" stroke="#ea580c" stroke-width="1.7" marker-end="url(#aOrg)"/>
+
+  <rect x="407" y="54" width="175" height="72" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="494.5" y="75" text-anchor="middle" font-size="10.6" font-weight="700" fill="#9a3412">3. 2-Tier KYC Gate</text>
+  <text x="494.5" y="91" text-anchor="middle" font-size="9" fill="#7c2d12">PRIMARY: NID + Phone + Photos</text>
+  <text x="494.5" y="105" text-anchor="middle" font-size="9" fill="#7c2d12">BUSINESS: + Trade / Drug Lic.</text>
+  <text x="494.5" y="119" text-anchor="middle" font-size="8.7" fill="#b45309">Blocks submit (HTTP 400)</text>
+
+  <line x1="582" y1="90" x2="607" y2="90" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="609" y="54" width="170" height="72" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"/>
+  <text x="694" y="76" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0f172a">4. DB &amp; Manager Review</text>
+  <text x="694" y="92" text-anchor="middle" font-size="9.1" fill="#475569">CheckConstraint:</text>
+  <text x="694.5" y="106" text-anchor="middle" font-size="9.1" fill="#475569">expiry &gt; mfg_date</text>
+  <text x="694.5" y="119" text-anchor="middle" font-size="8.8" fill="#64748b">Re-checks expiry &amp; images</text>
+
+  <line x1="779" y1="90" x2="804" y2="90" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="806" y="61" width="144" height="58" rx="8" fill="#0f766e"/>
+  <text x="878" y="86" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">PUBLISHED</text>
+  <text x="878" y="104" text-anchor="middle" font-size="9.2" fill="#ccfbf1">AuditLog + Notify</text>
+
+  <!-- Panel (b): Atomic Multi-Vendor Checkout, Commission Split & Refunds -->
+  <rect x="14" y="172" width="952" height="154" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="30" y="194" font-size="12" font-weight="700" fill="#0f4c48">(b) Atomic Multi-Vendor Checkout, Commission Split, Settlement &amp; Cancellation / Refund Flow</text>
+
+  <!-- Atomic wrapper -->
+  <rect x="190" y="206" width="560" height="78" rx="8" fill="#ecfdf5" stroke="#0f766e" stroke-width="1.4" stroke-dasharray="5,3"/>
+  <text x="470" y="220" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f4c48">transaction.atomic() + select_for_update()</text>
+
+  <rect x="28" y="225" width="136" height="52" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="96" y="247" text-anchor="middle" font-size="10.4" font-weight="700" fill="#0f172a">Unified Cart</text>
+  <text x="96" y="263" text-anchor="middle" font-size="9" fill="#475569">Items from 1..N sellers</text>
+
+  <line x1="164" y1="251" x2="202" y2="251" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="204" y="228" width="122" height="48" rx="7" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="265" y="248" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Split Orders</text>
+  <text x="265" y="263" text-anchor="middle" font-size="8.7" fill="#475569">Order &#8594; SellerOrder</text>
+
+  <line x1="326" y1="252" x2="342" y2="252" stroke="#0f766e" stroke-width="1.5" marker-end="url(#aTeal)"/>
+
+  <rect x="344" y="228" width="120" height="48" rx="7" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="404" y="248" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Reserve Stock</text>
+  <text x="404" y="263" text-anchor="middle" font-size="8.7" fill="#475569">avail &#8594; reserved</text>
+
+  <line x1="464" y1="252" x2="480" y2="252" stroke="#0f766e" stroke-width="1.5" marker-end="url(#aTeal)"/>
+
+  <rect x="482" y="228" width="124" height="48" rx="7" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="544" y="248" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Commission</text>
+  <text x="544" y="263" text-anchor="middle" font-size="8.7" fill="#475569">10% default / override</text>
+
+  <line x1="606" y1="252" x2="622" y2="252" stroke="#0f766e" stroke-width="1.5" marker-end="url(#aTeal)"/>
+
+  <rect x="624" y="228" width="114" height="48" rx="7" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="681" y="248" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">SellerWallet</text>
+  <text x="681" y="263" text-anchor="middle" font-size="8.7" fill="#475569">+pending_balance</text>
+
+  <line x1="738" y1="251" x2="778" y2="251" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="780" y="225" width="170" height="54" rx="8" fill="#0f766e"/>
+  <text x="865" y="246" text-anchor="middle" font-size="10.4" font-weight="700" fill="#ffffff">On Delivery / Paid</text>
+  <text x="865" y="262" text-anchor="middle" font-size="8.8" fill="#ccfbf1">Settle to available</text>
+  <text x="865" y="273" text-anchor="middle" font-size="8.5" fill="#ccfbf1">OTP-gated payout (max 2)</text>
+
+  <!-- Cancel / Refund return path -->
+  <path d="M 865 279 L 865 304 L 404 304 L 404 278" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#aRed)"/>
+  <text x="634" y="317" text-anchor="middle" font-size="9.2" font-weight="600" fill="#b91c1c">Cancel: release stock &amp; reverse ledger  &#183;  Refund appeal: allowed only post-delivery, exact paid balance reversal</text>
+</svg>

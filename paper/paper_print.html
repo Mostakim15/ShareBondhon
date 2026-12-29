@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ShareBondhon: A Modular Bilingual Multi-Vendor Marketplace Architecture</title>
+<style>
+  @page {
+    size: A4;
+    margin: 14mm 16mm 15mm 16mm;
+    @top-left { content: ""; }
+    @bottom-center {
+      content: "ShareBondhon: Bilingual Multi-Vendor Marketplace Architecture   ·   Page " counter(page) " of " counter(pages);
+      font-family: "Georgia", "Times New Roman", serif;
+      font-size: 7.8pt;
+      color: #64748b;
+    }
+  }
+  @page :first {
+    @bottom-center {
+      content: "Northern University Bangladesh  ·  CSE 3292 Software Development III & Extended Deployment  ·  December 2026";
+      font-family: "Georgia", "Times New Roman", serif;
+      font-size: 7.8pt;
+      color: #64748b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: "Georgia", "Cambria", "Times New Roman", serif;
+    font-size: 9.05pt;
+    line-height: 1.38;
+    color: #0f172a;
+    text-align: justify;
+    hyphens: auto;
+  }
+  .title-block {
+    text-align: center;
+    margin-bottom: 14pt;
+    padding-bottom: 10pt;
+    border-bottom: 1px solid #cbd5e1;
+  }
+  h1.paper-title {
+    font-size: 16.5pt;
+    line-height: 1.24;
+    font-weight: 700;
+    margin: 0 0 9pt;
+    color: #0f172a;
+    text-align: center;
+  }
+  .authors {
+    font-size: 10.2pt;
+    font-weight: 700;
+    margin: 0 0 3pt;
+    color: #0f172a;
+  }
+  .affil {
+    font-size: 8.8pt;
+    color: #334155;
+    margin: 1.5pt 0;
+    line-height: 1.38;
+  }
+  a { color: #0f766e; text-decoration: none; }
+  .abstract-box {
+    margin: 10pt 14pt 10pt;
+    font-size: 9.1pt;
+    line-height: 1.44;
+  }
+  .abstract-title {
+    text-align: center;
+    font-weight: 700;
+    font-size: 9.8pt;
+    margin: 0 0 4pt;
+    letter-spacing: 0.02em;
+  }
+  .keywords {
+    font-size: 8.9pt;
+    margin: 7pt 0 12pt;
+    color: #1e293b;
+  }
+  h2 {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 10pt 0 4pt;
+    padding-bottom: 1.5pt;
+    border-bottom: 0.6pt solid #e2e8f0;
+    break-after: avoid;
+    text-align: left;
+  }
+  h3 {
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: #0f4c48;
+    margin: 7pt 0 2.5pt;
+    break-after: avoid;
+    text-align: left;
+  }
+  p { margin: 0 0 4.5pt; }
+  ul, ol {
+    margin: 3pt 0 7pt;
+    padding-left: 16pt;
+  }
+  li { margin-bottom: 3pt; }
+  code {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 8.2pt;
+    background: #f1f5f9;
+    padding: 0.5pt 2.4pt;
+    border-radius: 2pt;
+    color: #0f172a;
+  }
+  .eq {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    margin: 7pt 0;
+    padding: 6pt 28pt;
+    background: #f8fafc;
+    border-left: 2.5pt solid #0f766e;
+    font-family: "Cambria Math", "Georgia", serif;
+    font-size: 10.2pt;
+    break-inside: avoid;
+  }
+  .eq-num {
+    position: absolute;
+    right: 8pt;
+    font-size: 9pt;
+    color: #475569;
+  }
+  figure {
+    margin: 6pt 0 7pt;
+    padding: 0;
+    break-inside: avoid;
+    text-align: center;
+  }
+  figure svg {
+    width: 93%;
+    height: auto;
+    display: inline-block;
+    border: 0.6pt solid #e2e8f0;
+    border-radius: 5pt;
+  }
+  figcaption {
+    font-size: 8.4pt;
+    line-height: 1.35;
+    color: #334155;
+    margin-top: 4pt;
+    text-align: justify;
+  }
+  .table-wrap {
+    margin: 9pt 0 11pt;
+    break-inside: avoid;
+  }
+  .table-caption {
+    font-size: 8.6pt;
+    line-height: 1.35;
+    color: #1e293b;
+    margin-bottom: 3.5pt;
+    text-align: left;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.1pt;
+    line-height: 1.3;
+  }
+  thead tr {
+    border-top: 1.4pt solid #0f4c48;
+    border-bottom: 0.9pt solid #0f4c48;
+    background: #f0fdfa;
+  }
+  th {
+    text-align: left;
+    padding: 4.5pt 5pt;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  td {
+    padding: 3.8pt 5pt;
+    border-bottom: 0.45pt solid #e2e8f0;
+    vertical-align: top;
+    text-align: left;
+  }
+  tbody tr:last-child td {
+    border-bottom: 1.3pt solid #0f4c48;
+  }
+  tr.highlight td {
+    background: #f0fdfa;
+    font-weight: 700;
+  }
+  .badge-pass {
+    color: #0f766e;
+    font-weight: 700;
+  }
+  .badge-fail {
+    color: #b91c1c;
+    font-weight: 700;
+  }
+  .refs {
+    font-size: 7.9pt;
+    line-height: 1.32;
+    padding-left: 15pt;
+    margin-top: 3pt;
+  }
+  .refs li {
+    margin-bottom: 2.3pt;
+    text-align: left;
+  }
+</style>
+</head>
+<body>
+
+<div class="title-block">
+  <h1 class="paper-title">ShareBondhon: A Modular Bilingual Multi-Vendor<br>Marketplace Architecture for Safe Essential Goods<br>Redistribution in Bangladesh</h1>
+  <p class="authors">Md Mostakim Hossen<sup>1</sup> &nbsp;&nbsp;and&nbsp;&nbsp; Md Mahadi Hasan<sup>2</sup></p>
+  <p class="affil">Department of Computer Science and Engineering &middot; Northern University Bangladesh, Dhaka, Bangladesh</p>
+  <p class="affil"><sup>1</sup> <a href="mailto:mdmostakimhossen0176@gmail.com">mdmostakimhossen0176@gmail.com</a> &nbsp;|&nbsp; <sup>2</sup> <a href="mailto:mahadihasansc97@gmail.com">mahadihasansc97@gmail.com</a></p>
+  <p class="affil">Source: <a href="https://github.com/Mostakim15/ShareBondhon">github.com/Mostakim15/ShareBondhon</a></p>
+</div>
+
+<div class="abstract-box">
+  <p class="abstract-title">Abstract</p>
+  <p>In Bangladesh, unused or expired medicines, reusable books, and surplus clothing frequently enter mixed municipal waste because existing reuse channels are fragmented and lack structured safety controls. This paper presents ShareBondhon, an open-source, bilingual (Bangla&ndash;English) multi-vendor marketplace and donation platform designed for safer listing, sale, free community sharing, and redistribution of essential goods across four categories: medicines, books, clothing, and reusable second-hand essentials. Built with a Django&nbsp;6.1/Django REST Framework backend and a React&nbsp;19/Vite&nbsp;6 frontend, the deployed system comprises 18 modular domain apps, 55 UUID-keyed relational models, and 168 versioned REST endpoints under <code>/api/v1/</code>. Core engineering mechanisms include multi-role identity via separate profile tables, hashed six-digit email OTP verification with JWT rotation and Google OAuth&nbsp;2.0 sign-in, three-layer medicine expiry validation, magic-byte image upload verification, a two-tier seller KYC submission gate (<code>PRIMARY</code> vs. <code>BUSINESS</code>), atomic multi-vendor order splitting with a configurable 10% default commission, database-backed money and bulk-product donations (via SSLCommerz Sandbox and manual accounts), and pluggable courier adapters (RedX and Pathao Sandboxes). Rather than claiming unmeasured user impact, we report exact repository measurements, real automated test results (13 passed and 2 blocked by the newly introduced KYC submit gate in 58.54&nbsp;s across 15 integration tests), live cloud integration observations, limitations, and the evaluations needed before large-scale field deployment.</p>
+</div>
+
+<p class="keywords"><strong>Keywords:</strong> circular economy, multi-vendor marketplace, medicine expiry validation, seller KYC, bilingual web application, Django REST Framework, Bangladesh</p>
+
+<h2>1. Introduction</h2>
+<p>Urban households and institutions in Bangladesh discard large quantities of usable items alongside hazardous consumables every year. For pharmaceuticals, Bangladesh lacks a nationwide medicine take-back infrastructure. In a mixed-methods survey of households in Dhaka Metropolis, Begum et al. [1] reported that 47% of respondents threw leftover or expired medicines directly into household dustbins, 67% were unfamiliar with the term &ldquo;drug disposal,&rdquo; and 72% supported establishing a formal return system. A comparative study of rural and urban residents found similar gaps in safe disposal awareness [2]. More recently, Shakib et al. [3] surveyed 150 healthcare professionals in Dhaka and found that 95.46% of nurses and 69.79% of doctors reported disposing of expired or unused medicines improperly via toilets, basins, or household dustbins.</p>
+<p>Reusable clothing and paper-based materials face comparable coordination barriers. Studies of Bangladesh&rsquo;s garment sector show that pre-consumer textile solid waste (<em>jhut</em>) moves largely through informal, decentralized clusters with inconsistent sorting and limited formal recycling capacity [4, 5]. Similarly, a 2026 study of 15 Secondary Transfer Stations (STSs) in Dhaka North City Corporation reported that low-value recyclables such as white paper and packaging cartons are frequently discarded due to weak source segregation and low economic incentives [6].</p>
+<p>Online platforms can reduce coordination friction for reusing essential goods, yet general classified-ad sites rarely address four combined requirements of local redistribution: (i) category-specific safety and metadata checks (batch numbers and expiry dates for medicines, ISBNs/editions for books, sizes/conditions for clothing), (ii) tiered identity verification (lightweight checks for occasional household sellers versus business licensing for shops and pharmacies), (iii) multi-vendor order splitting with transparent commission accounting alongside zero-fee donations and free community giveaways, and (iv) accessible Bangla&ndash;English interfaces with Bangladeshi mobile-number validation.</p>
+<p>This paper presents the design, implementation, and honest verification status of ShareBondhon, an open-source modular marketplace developed originally during a five-week CSE&nbsp;3292 Software Development&nbsp;III course and subsequently extended into a cloud-deployed system. Our contribution is an applied software architecture and working reference implementation&mdash;not a new algorithm or theoretical model. Where eligible sales carry a small configurable commission (default 10%), community giveaways and donations carry zero platform fee.</p>
+
+<h2>2. Related Work</h2>
+<h3>2.1 Waste and Disposal Studies in Bangladesh</h3>
+<p>Empirical research in Bangladesh has mostly documented waste generation and disposal behavior rather than software interventions. Begum et al. [1] established household medicine disposal baselines in Dhaka, Hoque and Rafi [2] compared village and city residents, and Shakib et al. [3] examined doctors and nurses in Dhaka. For textiles, Akter et al. [4] analyzed material circularity of pre-consumer textile solid waste, while Azad et al. [5] studied the Mirpur waste end-market cluster. For municipal recyclables, Kamal et al. [6] mapped material flows across 15 STSs in Dhaka North.</p>
+
+<h3>2.2 Digital Sharing and Circular Economy Platforms</h3>
+<p>In the sustainability literature, Schwanholz and Leipold [7] examined digital sharing platforms and found that rapid-growth business models often diverge from strict circular-economy outcomes unless governance and trust mechanisms are explicit. Empirical work on peer-to-peer sharing by Hansmann and Binder [8] highlights trust, information quality, and usability as primary drivers and barriers to participation. Mancha et al. [9] likewise examine how nonprofit digital platform models reorient sharing economies around social benefit and transparent governance. In practice, platforms such as SIRUM [10] demonstrate the value of structured, legally compliant surplus medicine redistribution in the United States, though SIRUM focuses specifically on institutional medicine donations within U.S. regulatory frameworks rather than combining multiple everyday essential categories in a developing-economy context.</p>
+
+<h3>2.3 Research Gap Addressed</h3>
+<p>Table&nbsp;1 summarizes the gap addressed by ShareBondhon. Bangladesh-focused studies characterize waste problems empirically without providing deployable software systems, while general sharing-economy analyses treat governance conceptually. ShareBondhon translates these domain needs into concrete software safeguards: three-layer medicine expiry checks, two-tier seller KYC enforcement, database-backed donations, multi-vendor commission ledgers, and bilingual Bangla&ndash;English onboarding.</p>
+
+<div class="table-wrap">
+  <div class="table-caption"><strong>Table 1.</strong> Comparison of prior literature, existing platform reference, and ShareBondhon&rsquo;s scope.</div>
+  <table>
+    <thead>
+      <tr><th>Work / Platform</th><th>Primary Focus</th><th>BD Context</th><th>System Built</th><th>Safety / KYC Gates</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Begum et al. (2021) [1]</td><td>Household drug disposal survey</td><td>Yes</td><td>No</td><td>N/A</td></tr>
+      <tr><td>Shakib et al. (2025) [3]</td><td>Doctors/nurses drug disposal</td><td>Yes</td><td>No</td><td>N/A</td></tr>
+      <tr><td>Akter et al. (2025) [4]</td><td>Pre-consumer textile circularity</td><td>Yes</td><td>No</td><td>N/A</td></tr>
+      <tr><td>Kamal et al. (2026) [6]</td><td>STS recyclable material flow</td><td>Yes</td><td>No</td><td>N/A</td></tr>
+      <tr><td>Schwanholz &amp; Leipold (2020) [7]</td><td>Sharing platform business models</td><td>No</td><td>No</td><td>Conceptual</td></tr>
+      <tr><td>Hansmann &amp; Binder (2023) [8]</td><td>P2P sharing drivers &amp; barriers</td><td>No</td><td>No</td><td>Empirical survey</td></tr>
+      <tr><td>Mancha et al. (2022) [9]</td><td>Nonprofit sharing platform model</td><td>No</td><td>No</td><td>Governance framework</td></tr>
+      <tr><td>SIRUM [10]</td><td>Surplus medicine redistribution</td><td>No</td><td>Yes (External)</td><td>Legal / institutional</td></tr>
+      <tr class="highlight"><td>ShareBondhon (Ours)</td><td>Bilingual multi-vendor + donation platform</td><td>Yes</td><td>Yes (Live)</td><td>3-layer expiry + 2-tier KYC</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2>3. Methodology and System Architecture</h2>
+<p>ShareBondhon uses a decoupled client&ndash;server architecture organized around a modular monolith backend (Figure&nbsp;1). A modular monolith keeps transactional integrity simple&mdash;allowing atomic order splitting, wallet updates, and audit logging within a single database transaction&mdash;while preserving clean app boundaries for future extraction if scale demands it.</p>
+
+<figure>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" width="980" height="430" font-family="Inter, Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="arrGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="980" height="430" fill="#ffffff"/>
+
+  <!-- Tier 1: Client Layer -->
+  <rect x="14" y="16" width="215" height="398" rx="12" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.6"/>
+  <text x="121.5" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#0f4c48">Client Layer (Vercel)</text>
+  <text x="121.5" y="56" text-anchor="middle" font-size="10.2" fill="#475569">React 19 + Vite 6 (53 JS/JSX, 5 CSS)</text>
+
+  <rect x="28" y="70" width="187" height="48" rx="8" fill="#ffffff" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="121.5" y="90" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0f172a">Customer Storefront</text>
+  <text x="121.5" y="106" text-anchor="middle" font-size="9.5" fill="#475569">Browse, Offers, Cart, Free/Discount</text>
+
+  <rect x="28" y="128" width="187" height="48" rx="8" fill="#ffffff" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="121.5" y="148" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0f172a">Seller Dashboard</text>
+  <text x="121.5" y="164" text-anchor="middle" font-size="9.5" fill="#475569">2-Tier KYC, Listings, Wallet, Payouts</text>
+
+  <rect x="28" y="186" width="187" height="48" rx="8" fill="#ffffff" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="121.5" y="206" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0f172a">Manager Console</text>
+  <text x="121.5" y="222" text-anchor="middle" font-size="9.5" fill="#475569">Approvals, Refunds, Rates, Auto-Ship</text>
+
+  <rect x="28" y="244" width="187" height="48" rx="8" fill="#ffffff" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="121.5" y="264" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0f172a">Donation Portal (DB-Backed)</text>
+  <text x="121.5" y="280" text-anchor="middle" font-size="9.5" fill="#475569">Money, SSLCommerz &amp; Bulk Pickup</text>
+
+  <rect x="28" y="302" width="187" height="46" rx="8" fill="#ffffff" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="121.5" y="321" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Bilingual &amp; Auth UX</text>
+  <text x="121.5" y="337" text-anchor="middle" font-size="9.3" fill="#475569">BN/EN Context · Google OAuth · BdPhone</text>
+
+  <rect x="28" y="358" width="187" height="42" rx="8" fill="#ffffff" stroke="#99f6e4" stroke-width="1.2"/>
+  <text x="121.5" y="376" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">API Client Layer</text>
+  <text x="121.5" y="391" text-anchor="middle" font-size="9.2" fill="#475569">JWT Bearer + Refresh · Demo Fallback</text>
+
+  <!-- Arrow Client -> API -->
+  <line x1="229" y1="208" x2="269" y2="208" stroke="#0f766e" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="249" y="198" text-anchor="middle" font-size="9.2" font-weight="700" fill="#0f766e">REST</text>
+  <text x="249" y="222" text-anchor="middle" font-size="9" fill="#475569">JSON</text>
+
+  <!-- Tier 2: API & Domain Layer -->
+  <rect x="272" y="16" width="445" height="398" rx="12" fill="#f8fafc" stroke="#0f766e" stroke-width="1.6"/>
+  <text x="494.5" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#0f4c48">API &amp; Domain Layer — Django 6.1 + DRF (Render)</text>
+  <text x="494.5" y="56" text-anchor="middle" font-size="10.2" fill="#475569">18 Modular Apps · 55 UUID Models · 168 /api/v1/ Routes · OpenAPI 3</text>
+
+  <!-- Row 1 boxes -->
+  <rect x="288" y="70" width="201" height="92" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="388.5" y="89" text-anchor="middle" font-size="11" font-weight="700" fill="#0f4c48">Identity &amp; Governance</text>
+  <text x="388.5" y="106" text-anchor="middle" font-size="9.3" fill="#334155">accounts (Multi-role, OTP, OAuth, JWT)</text>
+  <text x="388.5" y="121" text-anchor="middle" font-size="9.3" fill="#334155">sellers (2-Tier KYC, Docs, Warnings)</text>
+  <text x="388.5" y="136" text-anchor="middle" font-size="9.3" fill="#334155">addresses (BD Phone Validator)</text>
+  <text x="388.5" y="151" text-anchor="middle" font-size="9.3" fill="#334155">audit_logs (Immutable Trail)</text>
+
+  <rect x="501" y="70" width="201" height="92" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="601.5" y="89" text-anchor="middle" font-size="11" font-weight="700" fill="#0f4c48">Catalog &amp; Compliance</text>
+  <text x="601.5" y="106" text-anchor="middle" font-size="9.3" fill="#334155">categories (4 Cats, SubCategories)</text>
+  <text x="601.5" y="121" text-anchor="middle" font-size="9.3" fill="#334155">products (Core + 4 Images, Free/Disc.)</text>
+  <text x="601.5" y="136" text-anchor="middle" font-size="9.3" fill="#334155">Medicine / Book / Clothing Details</text>
+  <text x="601.5" y="151" text-anchor="middle" font-size="9.3" fill="#334155">dashboard (Offers, Donations, Accts)</text>
+
+  <!-- Row 2 boxes -->
+  <rect x="288" y="174" width="201" height="92" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="388.5" y="193" text-anchor="middle" font-size="11" font-weight="700" fill="#0f4c48">Commerce &amp; Fulfillment</text>
+  <text x="388.5" y="210" text-anchor="middle" font-size="9.3" fill="#334155">cart · wishlist · inventory</text>
+  <text x="388.5" y="225" text-anchor="middle" font-size="9.3" fill="#334155">orders (Order + SellerOrder Split)</text>
+  <text x="388.5" y="240" text-anchor="middle" font-size="9.3" fill="#334155">shipping (Manual + Pathao/RedX API)</text>
+  <text x="388.5" y="255" text-anchor="middle" font-size="9.3" fill="#334155">reviews · complaints · notifications</text>
+
+  <rect x="501" y="174" width="201" height="92" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="601.5" y="193" text-anchor="middle" font-size="11" font-weight="700" fill="#0f4c48">Financial Ledger</text>
+  <text x="601.5" y="210" text-anchor="middle" font-size="9.3" fill="#334155">payments (SSLCommerz, COD, Refunds)</text>
+  <text x="601.5" y="225" text-anchor="middle" font-size="9.3" fill="#334155">commissions (10% Default / Override)</text>
+  <text x="601.5" y="240" text-anchor="middle" font-size="9.3" fill="#334155">wallets (Pending / Available Balance)</text>
+  <text x="601.5" y="255" text-anchor="middle" font-size="9.3" fill="#334155">OTP-Gated Payouts (Max 2 Saved)</text>
+
+  <!-- Service layer bar -->
+  <rect x="288" y="280" width="414" height="58" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.3"/>
+  <text x="495" y="299" text-anchor="middle" font-size="10.8" font-weight="700" fill="#9a3412">Core Safety &amp; Transactional Service Layer (services.py)</text>
+  <text x="495" y="315" text-anchor="middle" font-size="9.3" fill="#7c2d12">transaction.atomic() + select_for_update() · 3-Layer Expiry Check</text>
+  <text x="495" y="329" text-anchor="middle" font-size="9.3" fill="#7c2d12">2-Tier KYC Submit Gate · Magic-Byte Image Check · Refund Appeal Rule</text>
+
+  <!-- Dashed planned modules -->
+  <rect x="288" y="350" width="414" height="50" rx="8" fill="#fefce8" stroke="#ca8a04" stroke-width="1.2" stroke-dasharray="5,4"/>
+  <text x="495" y="370" text-anchor="middle" font-size="10.4" font-weight="700" fill="#854d0e">Planned Future Modules (Not Yet Implemented)</text>
+  <text x="495" y="386" text-anchor="middle" font-size="9.2" fill="#713f12">exchanges · organizations · chat · coupons · referrals · loyalty · recommendations · fraud_detection</text>
+
+  <!-- Arrows API -> Data & External -->
+  <line x1="717" y1="120" x2="754" y2="120" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arr)"/>
+  <line x1="717" y1="220" x2="754" y2="220" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arr)"/>
+  <line x1="717" y1="322" x2="754" y2="322" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arrGray)"/>
+
+  <!-- Tier 3: Data & External Services -->
+  <rect x="756" y="16" width="210" height="398" rx="12" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6"/>
+  <text x="861" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Data &amp; External APIs</text>
+  <text x="861" y="56" text-anchor="middle" font-size="10" fill="#475569">UUIDv4 Schema + Sandboxes</text>
+
+  <rect x="770" y="70" width="182" height="62" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="861" y="90" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Relational Database</text>
+  <text x="861" y="106" text-anchor="middle" font-size="9.3" fill="#475569">SQLite (local dev)</text>
+  <text x="861" y="121" text-anchor="middle" font-size="9.3" fill="#475569">PostgreSQL 18.7 (Render)</text>
+
+  <rect x="770" y="142" width="182" height="62" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="861" y="162" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Media &amp; Images</text>
+  <text x="861" y="178" text-anchor="middle" font-size="9.2" fill="#475569">HTTPS image_key URLs</text>
+  <text x="861" y="193" text-anchor="middle" font-size="9.1" fill="#64748b">Local FileField (S3/R2 planned)</text>
+
+  <rect x="770" y="214" width="182" height="62" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="861" y="234" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Payment &amp; Auth</text>
+  <text x="861" y="250" text-anchor="middle" font-size="9.2" fill="#475569">SSLCommerz Sandbox (BDT)</text>
+  <text x="861" y="265" text-anchor="middle" font-size="9.2" fill="#475569">Google OAuth 2.0 + SMTP OTP</text>
+
+  <rect x="770" y="286" width="182" height="58" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="861" y="306" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Courier Sandboxes</text>
+  <text x="861" y="322" text-anchor="middle" font-size="9.2" fill="#475569">RedX (200 OK) · Pathao (Timeout)</text>
+  <text x="861" y="335" text-anchor="middle" font-size="8.9" fill="#64748b">Steadfast adapter slot ready</text>
+
+  <rect x="770" y="354" width="182" height="46" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.2"/>
+  <text x="861" y="373" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0f172a">Serving Stack</text>
+  <text x="861" y="388" text-anchor="middle" font-size="9.1" fill="#475569">Gunicorn · WhiteNoise · Sidecar</text>
+</svg>
+
+  <figcaption><strong>Figure 1.</strong> High-level architecture of ShareBondhon deployed across Vercel (React&nbsp;19/Vite&nbsp;6) and Render (Django&nbsp;6.1/DRF with PostgreSQL&nbsp;18.7). Solid boxes denote implemented components; the bottom dashed box lists planned future modules not yet implemented.</figcaption>
+</figure>
+
+<h3>3.1 Key Architectural Decisions</h3>
+<ol>
+  <li><strong>Multi-role identity via separate profile tables:</strong> Instead of a single mutually exclusive role enum, ShareBondhon attaches optional <code>CustomerProfile</code>, <code>SellerProfile</code>, <code>ManagerProfile</code>, and <code>AdminProfile</code> tables to a custom UUID-keyed <code>User</code>. A citizen can buy, donate, and sell from one verified account while manager APIs remain isolated from Django admin privileges.</li>
+  <li><strong>UUID primary keys and immutable snapshots:</strong> All 55 domain models inherit a shared <code>UUIDModel</code> base class for non-sequential public identifiers and PostgreSQL portability. Monetary fields use fixed-precision <code>DecimalField</code> columns. Order addresses, product details, and audit diffs are captured in <code>JSONField</code> snapshots so historical records remain unchanged when listings are edited.</li>
+  <li><strong>Service-layer transactional isolation:</strong> Sensitive state changes&mdash;stock reservation, multi-vendor order splitting, commission ledgering, wallet balance settlement, and refunds&mdash;are isolated inside <code>services.py</code> modules wrapped in <code>transaction.atomic()</code> blocks with <code>select_for_update()</code> row locks.</li>
+  <li><strong>Dual-database and deployment portability:</strong> Local development defaults to SQLite via a <code>DATABASE_URL</code> fallback, while production uses PostgreSQL&nbsp;18.7 via <code>psycopg</code> without schema changes. Static assets and self-hosted OpenAPI/Swagger UI assets (<code>drf-spectacular-sidecar</code>) are served through WhiteNoise.</li>
+  <li><strong>Pluggable courier adapter pattern:</strong> Automated shipping follows a provider registry (<code>PROVIDER_REGISTRY</code>) decoupling core fulfillment logic from external APIs. RedX and Pathao Sandbox adapters are implemented behind a common interface, with a placeholder slot reserved for Steadfast.</li>
+</ol>
+
+<h2>4. Implementation</h2>
+<h3>4.1 Repository and Deployment Metrics</h3>
+<p>Table&nbsp;2 reports exact measurements audited directly from the repository (excluding virtual environments, migrations, and compiled caches) alongside the earlier course-milestone draft for transparency.</p>
+
+<div class="table-wrap">
+  <div class="table-caption"><strong>Table 2.</strong> Verified codebase and deployment metrics audited against the repository (December 2026).</div>
+  <table>
+    <thead>
+      <tr><th>Metric</th><th style="text-align:right">Early Draft</th><th style="text-align:right">Current Audit</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Modular Django apps</td><td style="text-align:right">18</td><td style="text-align:right"><strong>18</strong></td><td>Domain-separated under <code>apps/</code></td></tr>
+      <tr><td>UUID-keyed domain models</td><td style="text-align:right">49</td><td style="text-align:right"><strong>55</strong></td><td>+Donations, Offers, ShippingRate, KYC</td></tr>
+      <tr><td>Versioned <code>/api/v1/</code> routes</td><td style="text-align:right">131</td><td style="text-align:right"><strong>168</strong></td><td>Documented via OpenAPI&nbsp;3</td></tr>
+      <tr><td>Backend Python files (LOC)</td><td style="text-align:right">168 (12,320)</td><td style="text-align:right"><strong>169 (12,994)</strong></td><td>Excl. migrations, env, caches</td></tr>
+      <tr><td>Frontend JS/JSX files (LOC)</td><td style="text-align:right">52 (18,523)</td><td style="text-align:right"><strong>53 (19,559)</strong></td><td>React&nbsp;19.1, Vite&nbsp;6.3.5, <code>lucide-react</code></td></tr>
+      <tr><td>Frontend CSS files (LOC)</td><td style="text-align:right">5 (3,767)</td><td style="text-align:right"><strong>5 (3,987)</strong></td><td>Mobile-responsive bilingual layout</td></tr>
+      <tr><td>Integration test functions</td><td style="text-align:right">15 (unrun)</td><td style="text-align:right"><strong>15 (executed)</strong></td><td><code>pytest 9.2.0</code> (1,152 lines)</td></tr>
+      <tr><td>Production hosting</td><td style="text-align:right">Planned</td><td style="text-align:right"><strong>Live</strong></td><td>Vercel + Render + PostgreSQL&nbsp;18.7</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>4.2 Category Safety, Two-Tier Seller KYC, and Free/Discount Pricing</h3>
+<p>Each product in the core <code>products</code> table may attach a <code>OneToOneField</code> to <code>MedicineDetails</code>, <code>BookDetails</code>, or <code>ClothingDetails</code>. Listings also support <code>original_price</code>, <code>is_free</code>, and computed <code>discount_percent</code>; marking an item as free forces <code>price = 0.00</code> so community recipients pay only the zone-based delivery charge (<code>ShippingRate</code>: default 80&nbsp;BDT inside Dhaka, 120&nbsp;BDT outside Dhaka, configurable by managers).</p>
+<p>For medicines, ShareBondhon enforces expiry compliance across three layers (Figure&nbsp;2a): (1) serializer validation rejecting <code>expiry_date &le; today</code> or <code>expiry_date &le; manufacturing_date</code>, (2) a database-level <code>CheckConstraint</code> (<code>chk_medicine_expiry_after_mfg</code>), and (3) mandatory manager re-check before entering <code>PUBLISHED</code> status. Product image uploads (maximum 4 per product, 4&nbsp;MB each) pass extension whitelisting (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.webp</code>), content-type checks, and magic-byte header verification. To prevent ephemeral disk loss on Render&rsquo;s free tier, <code>ProductImageSerializer.get_image_url()</code> also supports persistent HTTPS URLs stored in <code>image_key</code>.</p>
+<p>To avoid imposing commercial paperwork on everyday citizens, seller verification splits into two tiers:</p>
+<ul>
+  <li><strong>PRIMARY (Individual):</strong> requires pickup address, NID number, NID-verified Bangladeshi phone number, and front/back NID photos.</li>
+  <li><strong>BUSINESS (Shop / Pharmacy / Organization):</strong> adds trade license number and document, optional/secondary TIN details, and mandatory drug license number and document for <code>PHARMACY</code> accounts.</li>
+</ul>
+<p>Draft creation remains open for quick preparation, but <code>POST /api/v1/products/&#123;id&#125;/submit/</code> strictly blocks review submission with HTTP&nbsp;400 (<code>kyc_required=True</code>) until <code>get_kyc_missing_items()</code> returns empty. Phone numbers across registration, addresses, KYC, checkout, and donations share <code>normalize_bd_phone()</code> and the bilingual <code>BdPhoneInput</code> component, which strips formatting, normalizes <code>+880</code>/<code>880</code> prefixes and Bangla digits, and enforces <code>^01[3-9]\d&#123;8&#125;$</code>.</p>
+
+<figure>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 340" width="980" height="340" font-family="Inter, Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="aTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="aRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+    </marker>
+    <marker id="aOrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="980" height="340" fill="#ffffff"/>
+
+  <!-- Panel (a): Medicine & Two-Tier KYC Listing Pipeline -->
+  <rect x="14" y="14" width="952" height="142" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="30" y="36" font-size="12" font-weight="700" fill="#0f4c48">(a) Three-Layer Medicine Safety &amp; Two-Tier KYC Listing Approval Pipeline</text>
+
+  <rect x="28" y="54" width="160" height="72" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"/>
+  <text x="108" y="76" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0f172a">1. Approved Seller</text>
+  <text x="108" y="92" text-anchor="middle" font-size="9.1" fill="#475569">Draft + Pickup Address</text>
+  <text x="108" y="106" text-anchor="middle" font-size="9.1" fill="#475569">Batch, Mfg/Expiry Dates</text>
+  <text x="108" y="119" text-anchor="middle" font-size="8.8" fill="#64748b">Up to 4 Images (&#8804;4 MB)</text>
+
+  <line x1="188" y1="90" x2="213" y2="90" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="215" y="54" width="165" height="72" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"/>
+  <text x="297.5" y="76" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0f172a">2. Serializer &amp; Media</text>
+  <text x="297.5" y="92" text-anchor="middle" font-size="9.1" fill="#475569">expiry_date &gt; today</text>
+  <text x="297.5" y="106" text-anchor="middle" font-size="9.1" fill="#475569">Magic-byte JPEG/PNG/WebP</text>
+  <text x="297.5" y="119" text-anchor="middle" font-size="8.8" fill="#64748b">400 JSON on violation</text>
+
+  <line x1="380" y1="90" x2="405" y2="90" stroke="#ea580c" stroke-width="1.7" marker-end="url(#aOrg)"/>
+
+  <rect x="407" y="54" width="175" height="72" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="494.5" y="75" text-anchor="middle" font-size="10.6" font-weight="700" fill="#9a3412">3. 2-Tier KYC Gate</text>
+  <text x="494.5" y="91" text-anchor="middle" font-size="9" fill="#7c2d12">PRIMARY: NID + Phone + Photos</text>
+  <text x="494.5" y="105" text-anchor="middle" font-size="9" fill="#7c2d12">BUSINESS: + Trade / Drug Lic.</text>
+  <text x="494.5" y="119" text-anchor="middle" font-size="8.7" fill="#b45309">Blocks submit (HTTP 400)</text>
+
+  <line x1="582" y1="90" x2="607" y2="90" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="609" y="54" width="170" height="72" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"/>
+  <text x="694" y="76" text-anchor="middle" font-size="10.6" font-weight="700" fill="#0f172a">4. DB &amp; Manager Review</text>
+  <text x="694" y="92" text-anchor="middle" font-size="9.1" fill="#475569">CheckConstraint:</text>
+  <text x="694.5" y="106" text-anchor="middle" font-size="9.1" fill="#475569">expiry &gt; mfg_date</text>
+  <text x="694.5" y="119" text-anchor="middle" font-size="8.8" fill="#64748b">Re-checks expiry &amp; images</text>
+
+  <line x1="779" y1="90" x2="804" y2="90" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="806" y="61" width="144" height="58" rx="8" fill="#0f766e"/>
+  <text x="878" y="86" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">PUBLISHED</text>
+  <text x="878" y="104" text-anchor="middle" font-size="9.2" fill="#ccfbf1">AuditLog + Notify</text>
+
+  <!-- Panel (b): Atomic Multi-Vendor Checkout, Commission Split & Refunds -->
+  <rect x="14" y="172" width="952" height="154" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="30" y="194" font-size="12" font-weight="700" fill="#0f4c48">(b) Atomic Multi-Vendor Checkout, Commission Split, Settlement &amp; Cancellation / Refund Flow</text>
+
+  <!-- Atomic wrapper -->
+  <rect x="190" y="206" width="560" height="78" rx="8" fill="#ecfdf5" stroke="#0f766e" stroke-width="1.4" stroke-dasharray="5,3"/>
+  <text x="470" y="220" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f4c48">transaction.atomic() + select_for_update()</text>
+
+  <rect x="28" y="225" width="136" height="52" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="96" y="247" text-anchor="middle" font-size="10.4" font-weight="700" fill="#0f172a">Unified Cart</text>
+  <text x="96" y="263" text-anchor="middle" font-size="9" fill="#475569">Items from 1..N sellers</text>
+
+  <line x1="164" y1="251" x2="202" y2="251" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="204" y="228" width="122" height="48" rx="7" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="265" y="248" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Split Orders</text>
+  <text x="265" y="263" text-anchor="middle" font-size="8.7" fill="#475569">Order &#8594; SellerOrder</text>
+
+  <line x1="326" y1="252" x2="342" y2="252" stroke="#0f766e" stroke-width="1.5" marker-end="url(#aTeal)"/>
+
+  <rect x="344" y="228" width="120" height="48" rx="7" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="404" y="248" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Reserve Stock</text>
+  <text x="404" y="263" text-anchor="middle" font-size="8.7" fill="#475569">avail &#8594; reserved</text>
+
+  <line x1="464" y1="252" x2="480" y2="252" stroke="#0f766e" stroke-width="1.5" marker-end="url(#aTeal)"/>
+
+  <rect x="482" y="228" width="124" height="48" rx="7" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="544" y="248" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Commission</text>
+  <text x="544" y="263" text-anchor="middle" font-size="8.7" fill="#475569">10% default / override</text>
+
+  <line x1="606" y1="252" x2="622" y2="252" stroke="#0f766e" stroke-width="1.5" marker-end="url(#aTeal)"/>
+
+  <rect x="624" y="228" width="114" height="48" rx="7" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="681" y="248" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">SellerWallet</text>
+  <text x="681" y="263" text-anchor="middle" font-size="8.7" fill="#475569">+pending_balance</text>
+
+  <line x1="738" y1="251" x2="778" y2="251" stroke="#0f766e" stroke-width="1.7" marker-end="url(#aTeal)"/>
+
+  <rect x="780" y="225" width="170" height="54" rx="8" fill="#0f766e"/>
+  <text x="865" y="246" text-anchor="middle" font-size="10.4" font-weight="700" fill="#ffffff">On Delivery / Paid</text>
+  <text x="865" y="262" text-anchor="middle" font-size="8.8" fill="#ccfbf1">Settle to available</text>
+  <text x="865" y="273" text-anchor="middle" font-size="8.5" fill="#ccfbf1">OTP-gated payout (max 2)</text>
+
+  <!-- Cancel / Refund return path -->
+  <path d="M 865 279 L 865 304 L 404 304 L 404 278" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#aRed)"/>
+  <text x="634" y="317" text-anchor="middle" font-size="9.2" font-weight="600" fill="#b91c1c">Cancel: release stock &amp; reverse ledger  &#183;  Refund appeal: allowed only post-delivery, exact paid balance reversal</text>
+</svg>
+
+  <figcaption><strong>Figure 2.</strong> Core safety and transactional workflows: (a) three-layer medicine expiry checks, magic-byte validation, and two-tier seller KYC submission gate; (b) atomic multi-vendor checkout, 10% default commission split, settlement, and post-delivery refund reversal.</figcaption>
+</figure>
+
+<h3>4.3 Authentication, OTP, Multi-Vendor Checkout, and Payouts</h3>
+<p>Account verification uses a six-digit OTP stored exclusively as a password hash (<code>code_hash</code>), with a 5-minute expiry window, 5 maximum attempts, and a 60-second resend cooldown. Unverified accounts cannot obtain JWT tokens via password login (HTTP&nbsp;403). Sessions use SimpleJWT access/refresh tokens with rotation and logout blacklisting, complemented by Google OAuth&nbsp;2.0 sign-in for streamlined customer onboarding.</p>
+<p>During checkout, items from <em>N</em> distinct sellers are split atomically inside <code>transaction.atomic()</code> with row-level <code>select_for_update()</code> locks into one parent <code>Order</code> and <em>N</em> per-seller <code>SellerOrder</code> records (Figure&nbsp;2b). For each order line item <em>i</em> with unit price <em>p<sub>i</sub></em>, quantity <em>q<sub>i</sub></em>, and applicable commission rate <em>r<sub>i</sub></em> &isin; [0,&nbsp;1] (category/global override or default <em>r</em> = 0.10):</p>
+<div class="eq">
+  <span style="margin:0 16pt"><em>s<sub>i</sub></em>&nbsp;=&nbsp;<em>p<sub>i</sub></em>&nbsp;&middot;&nbsp;<em>q<sub>i</sub></em>,</span>
+  <span style="margin:0 16pt"><em>c<sub>i</sub></em>&nbsp;=&nbsp;<em>s<sub>i</sub></em>&nbsp;&middot;&nbsp;<em>r<sub>i</sub></em>,</span>
+  <span style="margin:0 16pt"><em>e<sub>i</sub></em>&nbsp;=&nbsp;<em>s<sub>i</sub></em>&nbsp;&minus;&nbsp;<em>c<sub>i</sub></em></span>
+  <span class="eq-num">(1)</span>
+</div>
+<p>where <em>s<sub>i</sub></em> is the line subtotal, <em>c<sub>i</sub></em> is platform commission logged in <code>CommissionTransaction</code>, and <em>e<sub>i</sub></em> is credited to <code>SellerWallet.pending_balance</code>. Both SSLCommerz Sandbox online payments and Cash on Delivery (COD) are supported; delivery confirmation settles pending earnings to <code>available_balance</code>. Payout requests require email OTP verification, cap saved payout methods at two per seller, and lock approved bank details against unauthorized edits. Refund appeals are blocked prior to delivery and require manager review with exact full-amount balance reversal.</p>
+
+<h3>4.4 Database-Backed Donations and Promotional Controls</h3>
+<p>Unlike the earliest course-milestone draft (which stored pledges only in browser <code>localStorage</code>), the current platform persists all donations inside PostgreSQL through <code>Donation</code> and <code>DonationAccount</code> models in <code>apps/dashboard/</code>. Donors can submit either:</p>
+<ul>
+  <li><strong>Money Donations:</strong> purpose-tagged (<code>MEDICINE_FUND</code>, <code>EDUCATION_BOOKS</code>, <code>WINTER_CLOTHES</code>, <code>EMERGENCY_RELIEF</code>, or <code>GENERAL_WELFARE</code>) with donor message, processed via SSLCommerz Sandbox (auto-setting <code>status="CONFIRMED"</code>, <code>payment_method="Bank Transfer"</code>, and <code>transaction_ref=bank_tran_id</code> upon callback) or manual transfer instructions pulled from manager-configured bKash, Nagad, and Bank accounts.</li>
+  <li><strong>Product / Bulk Donations:</strong> requiring item category, quantity, condition, and a mandatory pickup address for volunteer or courier collection.</li>
+</ul>
+<p>Managers also control compact bilingual <code>OfferBanner</code> entries (<code>OFFER</code>, <code>NOTICE</code>, <code>AD</code>) rendered above the catalog on the storefront.</p>
+
+<h2>5. Verification Results and Discussion</h2>
+<h3>5.1 Automated Integration Test Execution</h3>
+<p>We executed the repository&rsquo;s 15-test end-to-end integration suite (<code>tests/test_sharebondhon_api.py</code>, 1,152 lines) on Python&nbsp;3.14.6, Django&nbsp;6.1.4, and <code>pytest</code>&nbsp;9.2.0 against local SQLite. Table&nbsp;3 reports the exact observed outcomes without altering test code or omitting failures.</p>
+
+<div class="table-wrap">
+  <div class="table-caption"><strong>Table 3.</strong> Executed <code>pytest</code> integration suite results (<strong>13 passed, 2 failed in 58.54&nbsp;s</strong>). Both failures arise from legacy fixtures lacking two-tier KYC fields required by the newer submission gate.</div>
+  <table>
+    <thead>
+      <tr><th style="width:20%">Category</th><th>Test Functions (<code>test_sharebondhon_api.py</code>)</th><th style="width:12%">Result</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Schema &amp; Health</td><td><code>test_health_and_openapi_schema_cover_all_v1_modules</code></td><td class="badge-pass">PASS</td></tr>
+      <tr><td>Auth &amp; OTP Security</td><td><code>test_customer_registration_otp_and_jwt_login_flow</code>; <code>test_otp_expiry_and_attempt_limits</code>; <code>test_password_reset_flow_and_enumeration_safety</code>; <code>test_seller_registration_similar_password_returns_400_json_not_500</code></td><td class="badge-pass">4 PASS</td></tr>
+      <tr><td>Governance &amp; KYC</td><td><code>test_single_user_can_be_both_customer_and_seller_and_manager_approval_audits</code>; <code>test_manager_can_send_remarks_and_warnings_to_approved_seller_with_counts</code></td><td class="badge-pass">2 PASS</td></tr>
+      <tr><td>Orders &amp; Ledger</td><td><code>test_multi_vendor_checkout_commission_wallet_and_cancel_releases_stock</code>; <code>test_delivery_settlement_and_manager_payout_reject_refund</code>; <code>test_cod_shipping_commission_and_full_refund_balance</code></td><td class="badge-pass">3 PASS</td></tr>
+      <tr><td>Payouts &amp; Refunds</td><td><code>test_bank_payout_details_seller_update_and_lock_on_approval</code>; <code>test_payout_requires_email_otp_and_saved_methods_max_two</code>; <code>test_refund_appeal_blocked_before_delivery_and_manager_approval</code></td><td class="badge-pass">3 PASS</td></tr>
+      <tr><td>Medicine &amp; Media (Legacy fixtures)</td><td><code>test_medicine_expiry_safety_compliance_and_product_approval</code> (L306: HTTP&nbsp;400 vs. 200); <code>test_multi_angle_image_upload_size_check_and_selective_manager_approval</code> (L725: HTTP&nbsp;400 vs. 200)</td><td class="badge-fail">2 FAIL*</td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:7.9pt;color:#475569;margin-top:3pt;"><em>*Root-cause finding:</em> Both failures occur strictly on <code>POST /api/v1/products/&#123;id&#125;/submit/</code>, after draft creation and image/expiry checks passed. Inspection of <code>apps/products/views.py</code> confirms that the newly deployed two-tier KYC gate returns HTTP&nbsp;400 (<code>kyc_required=True</code>) because those two older test fixtures do not upload NID/license documents. Thus, the failures document real enforcement of the KYC gate while highlighting an outdated test suite that must be updated to restore green CI.</p>
+</div>
+
+<h3>5.2 Live Deployment &amp; Sandbox Integration Observations</h3>
+<p>The system is deployed on Vercel (frontend) and Render with PostgreSQL&nbsp;18.7 (backend). A live audit verified that <code>/api/v1/dashboard/offers/</code> returns HTTP&nbsp;200 with valid CORS headers for the Vercel origin, and the production database contains 4 categories, 10 subcategories, 5 seeded seller profiles, 14 published demo products (including 2 free shares), 2 pending products, 18 approved HTTPS image URLs, 4 active offer banners, 3 demo donation accounts, and 3 sample donations (while preserving 5 existing user accounts). During courier sandbox testing, <strong>RedX Sandbox</strong> responded with <code>200 OK</code> for store and area lookups, whereas <strong>Pathao Sandbox</strong> completed TCP&nbsp;443 handshakes but timed out on HTTP requests (<code>curl: 28</code>); ShareBondhon surfaces that error honestly rather than simulating successful dispatch.</p>
+
+<figure>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 270" width="920" height="270" font-family="Inter, Arial, Helvetica, sans-serif">
+  <rect x="0" y="0" width="920" height="270" fill="#ffffff"/>
+  <rect x="12" y="10" width="896" height="250" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+
+  <text x="460" y="34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Reported Improper Medicine Disposal &amp; Awareness Gaps in Dhaka Studies (%)</text>
+  <text x="460" y="50" text-anchor="middle" font-size="10" fill="#64748b">Synthesized from Begum et al. (2021) [1] and Shakib et al. (2025) [3]; no ShareBondhon user data claimed</text>
+
+  <!-- Gridlines (chart area x=290..830, width=540 => 5.4px per 1%) -->
+  <line x1="290" y1="68" x2="290" y2="212" stroke="#cbd5e1" stroke-width="1"/>
+  <line x1="398" y1="68" x2="398" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="506" y1="68" x2="506" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="614" y1="68" x2="614" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="722" y1="68" x2="722" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="830" y1="68" x2="830" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+
+  <!-- X-axis ticks -->
+  <text x="290" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">0%</text>
+  <text x="398" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">20%</text>
+  <text x="506" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">40%</text>
+  <text x="614" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">60%</text>
+  <text x="722" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">80%</text>
+  <text x="830" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">100%</text>
+
+  <!-- Bars -->
+  <!-- 95.46% -->
+  <text x="280" y="88" text-anchor="end" font-size="10.5" fill="#1e293b">Nurses: improper disposal [3]</text>
+  <rect x="290" y="75" width="515.5" height="19" rx="3" fill="#0f766e"/>
+  <text x="812" y="88" font-size="10" font-weight="700" fill="#0f172a">95.46%</text>
+
+  <!-- 72% -->
+  <text x="280" y="116" text-anchor="end" font-size="10.5" fill="#1e293b">Want formal take-back system [1]</text>
+  <rect x="290" y="103" width="388.8" height="19" rx="3" fill="#0284c7"/>
+  <text x="686" y="116" font-size="10" font-weight="700" fill="#0f172a">72.0%</text>
+
+  <!-- 69.79% -->
+  <text x="280" y="144" text-anchor="end" font-size="10.5" fill="#1e293b">Doctors: improper disposal [3]</text>
+  <rect x="290" y="131" width="376.9" height="19" rx="3" fill="#0f766e"/>
+  <text x="674" y="144" font-size="10" font-weight="700" fill="#0f172a">69.79%</text>
+
+  <!-- 67% -->
+  <text x="280" y="172" text-anchor="end" font-size="10.5" fill="#1e293b">Unaware of &quot;drug disposal&quot; [1]</text>
+  <rect x="290" y="159" width="361.8" height="19" rx="3" fill="#d97706"/>
+  <text x="659" y="172" font-size="10" font-weight="700" fill="#0f172a">67.0%</text>
+
+  <!-- 47% -->
+  <text x="280" y="200" text-anchor="end" font-size="10.5" fill="#1e293b">Household dustbin disposal [1]</text>
+  <rect x="290" y="187" width="253.8" height="19" rx="3" fill="#dc2626"/>
+  <text x="551" y="200" font-size="10" font-weight="700" fill="#0f172a">47.0%</text>
+
+  <!-- Legend -->
+  <rect x="215" y="239" width="11" height="11" rx="2" fill="#0f766e"/>
+  <text x="231" y="248" font-size="9.5" fill="#334155">Healthcare staff</text>
+  <rect x="338" y="239" width="11" height="11" rx="2" fill="#0284c7"/>
+  <text x="354" y="248" font-size="9.5" fill="#334155">Demand for system</text>
+  <rect x="478" y="239" width="11" height="11" rx="2" fill="#d97706"/>
+  <text x="494" y="248" font-size="9.5" fill="#334155">Awareness gap</text>
+  <rect x="598" y="239" width="11" height="11" rx="2" fill="#dc2626"/>
+  <text x="614" y="248" font-size="9.5" fill="#334155">Household disposal</text>
+</svg>
+
+  <figcaption><strong>Figure 3.</strong> Published improper medicine disposal and awareness gaps in Dhaka studies [1, 3]. No ShareBondhon user or waste-diversion data are claimed.</figcaption>
+</figure>
+
+<h2>6. Limitations</h2>
+<ol>
+  <li><strong>No field study or load benchmarks:</strong> We have not yet conducted concurrent PostgreSQL load testing (e.g., Locust/k6 under heavy <code>select_for_update()</code> contention), formal usability evaluation (e.g., System Usability Scale surveys among Bangla/English speakers), or real-world waste-diversion measurements.</li>
+  <li><strong>Physical and regulatory boundaries for medicines:</strong> Software rules validate user-entered dates and document uploads but cannot detect counterfeit packaging, tampering, or heat/humidity degradation. Commercial medicine redistribution in Bangladesh requires formal legal compliance review with the Directorate General of Drug Administration (DGDA).</li>
+  <li><strong>Ephemeral file storage in free-tier deployment:</strong> While external HTTPS product URLs persist reliably in PostgreSQL, user-uploaded KYC files, product photos, and offer banners stored on Render&rsquo;s local disk are vulnerable to restart loss until migrated to durable object storage (e.g., S3 or Cloudflare R2).</li>
+  <li><strong>Sandbox-only external gateways:</strong> SSLCommerz, Pathao, and RedX are wired against sandbox credentials. Real financial settlements and live parcel pickups require merchant KYB onboarding, webhook hardening, and resolving Pathao&rsquo;s sandbox HTTP timeout.</li>
+  <li><strong>Outdated legacy test fixtures and demo-only metrics:</strong> Two existing <code>pytest</code> tests must be updated with KYC fixtures to reach 15/15 passing CI, and storefront marketing strings (such as &ldquo;up to 50%&rdquo; savings) represent design goals rather than measured averages.</li>
+</ol>
+
+<h2>7. Future Work</h2>
+<ol>
+  <li><strong>CI repair and concurrency benchmarking:</strong> Update the two legacy KYC test fixtures, add dedicated tests for donations, two-tier KYC, and auto-shipping adapters, execute CI in GitHub Actions against PostgreSQL, and publish reproducible latency/throughput benchmarks.</li>
+  <li><strong>Object storage and background scheduling:</strong> Migrate <code>FileField</code> uploads to S3/R2, offload email/OTP delivery to asynchronous queues, and schedule periodic tasks (e.g., Celery Beat) to auto-unpublish published medicines when they reach <code>expiry_date</code>.</li>
+  <li><strong>Remaining planned social modules:</strong> Implement the remaining eight planned modules (<code>exchanges</code>, <code>organizations</code>, <code>chat</code>, <code>coupons</code>, <code>referrals</code>, <code>loyalty</code>, <code>recommendations</code>, and <code>fraud_detection</code>) to support NGO-verified bulk distribution.</li>
+  <li><strong>Field pilot and regulatory review:</strong> Conduct a supervised bilingual pilot study with university students, pharmacies, and NGOs in Dhaka after obtaining appropriate institutional and DGDA guidance.</li>
+</ol>
+
+<h2>8. Conclusion</h2>
+<p>ShareBondhon shows how a modular, bilingual multi-vendor marketplace and donation platform can address everyday reuse and redistribution challenges in Bangladesh inside a maintainable monolithic architecture. Across 18 Django apps, 55 UUID-keyed models, 168 versioned REST endpoints, and a React&nbsp;19 frontend deployed on Vercel and Render, the system integrates multi-role identity, OTP and Google OAuth authentication, three-layer medicine expiry validation, two-tier seller KYC enforcement, database-backed money and bulk-product donations, free community sharing, atomic multi-vendor commission ledgers, and pluggable courier adapters. By correcting prior bibliographic errors, transparently reporting real test outcomes (including 2 legacy fixtures blocked by the new KYC gate), and stating operational and regulatory limitations plainly, this work provides an honest, reproducible foundation for both academic evaluation and practical community-scale deployment.</p>
+
+<h2>References</h2>
+<ol class="refs">
+  <li>Begum, M. M., Rivu, S. F., Hasan, M. M. A., Nova, T. T., Rahman, M. M., Alim, M. A., Uddin, M. S., Islam, A., Nurnahar, N., Tabassum, N., Moni, M. M. R., Roselin, R., Das, M., Begum, R., &amp; Rahman, M. S. (2021). Disposal Practices of Unused and Leftover Medicines in the Households of Dhaka Metropolis. <em>Pharmacy</em>, 9(2), 103. <a href="https://doi.org/10.3390/pharmacy9020103">doi:10.3390/pharmacy9020103</a></li>
+  <li>Hoque, M., &amp; Rafi, I. K. (2023). Practice and awareness about unused and expired drug disposal among village people and city people in Bangladesh. <em>GSC Biological and Pharmaceutical Sciences</em>, 24(3), 132&ndash;139. <a href="https://doi.org/10.30574/gscbps.2023.24.3.0377">doi:10.30574/gscbps.2023.24.3.0377</a></li>
+  <li>Shakib, F. A. F., Ratul, T., &amp; Uddin, M. B. (2025). Knowledge, attitude, and practice of doctors and nurses about the disposal of expired and unused medicines in Dhaka city. <em>Journal of Applied Pharmaceutical Science</em>, 15(4), 202&ndash;211. <a href="https://doi.org/10.7324/JAPS.2025.168906">doi:10.7324/JAPS.2025.168906</a></li>
+  <li>Akter, M. M. K., Haq, U. N., Azad, A. K., Hassan, M. K., Montaser, F., Rajib, A. H., Khan, M. A. H., &amp; Uddin, M. A. (2025). Material circularity of pre-consumer textile solid waste: Learning from Bangladesh. <em>PLOS Sustainability and Transformation</em>, 4(4), e0000168. <a href="https://doi.org/10.1371/journal.pstr.0000168">doi:10.1371/journal.pstr.0000168</a></li>
+  <li>Azad, A. K., Haq, U. N., Akter, M. M. K., &amp; Uddin, M. A. (2025). Textile Solid Waste End-Market in the Circular Economy: The Mirpur Cluster in Bangladesh. <em>Journal of Advanced Manufacturing and Processing</em>, 7(3), e70007. <a href="https://doi.org/10.1002/amp2.70007">doi:10.1002/amp2.70007</a></li>
+  <li>Kamal, A. K. I., Ahmed, F., Rasheduzzaman, M., Parvin, S., Zahir, S., Rahman, M. A. T. M. T., &amp; Mondal, P. K. (2026). Recyclable Material Flow and Market Dynamics in Secondary Transfer Stations in Dhaka, Bangladesh. <em>Waste</em>, 4(3), 28. <a href="https://doi.org/10.3390/waste4030028">doi:10.3390/waste4030028</a></li>
+  <li>Schwanholz, J., &amp; Leipold, S. (2020). Sharing for a circular economy? An analysis of digital sharing platforms&rsquo; principles and business models. <em>Journal of Cleaner Production</em>, 269, 122327. <a href="https://doi.org/10.1016/j.jclepro.2020.122327">doi:10.1016/j.jclepro.2020.122327</a></li>
+  <li>Hansmann, R., &amp; Binder, C. R. (2023). Promoting synergies for sustainability through peer-to-peer sharing: an analysis of drivers and barriers. <em>International Journal of Sustainable Development &amp; World Ecology</em>, 30(7), 792&ndash;813. <a href="https://doi.org/10.1080/13504509.2023.2205831">doi:10.1080/13504509.2023.2205831</a></li>
+  <li>Mancha, R., Nersessian, D., &amp; Marthinsen, J. (2022). Reorienting the sharing economy for social benefit: the nonprofit digital platform business model. <em>Social Responsibility Journal</em>, 18(5), 918&ndash;934 (published online June 2021). <a href="https://doi.org/10.1108/SRJ-09-2020-0386">doi:10.1108/SRJ-09-2020-0386</a></li>
+  <li>SIRUM (Supporting Initiatives to Redistribute Unused Medicine). (2026). Official platform reference. <a href="https://sirum.org">https://sirum.org</a> (Accessed December 2026).</li>
+</ol>
+
+</body>
+</html>

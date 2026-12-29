@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 270" width="920" height="270" font-family="Inter, Arial, Helvetica, sans-serif">
+  <rect x="0" y="0" width="920" height="270" fill="#ffffff"/>
+  <rect x="12" y="10" width="896" height="250" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+
+  <text x="460" y="34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Reported Improper Medicine Disposal &amp; Awareness Gaps in Dhaka Studies (%)</text>
+  <text x="460" y="50" text-anchor="middle" font-size="10" fill="#64748b">Synthesized from Begum et al. (2021) [1] and Shakib et al. (2025) [3]; no ShareBondhon user data claimed</text>
+
+  <!-- Gridlines (chart area x=290..830, width=540 => 5.4px per 1%) -->
+  <line x1="290" y1="68" x2="290" y2="212" stroke="#cbd5e1" stroke-width="1"/>
+  <line x1="398" y1="68" x2="398" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="506" y1="68" x2="506" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="614" y1="68" x2="614" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="722" y1="68" x2="722" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="830" y1="68" x2="830" y2="212" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+
+  <!-- X-axis ticks -->
+  <text x="290" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">0%</text>
+  <text x="398" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">20%</text>
+  <text x="506" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">40%</text>
+  <text x="614" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">60%</text>
+  <text x="722" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">80%</text>
+  <text x="830" y="227" text-anchor="middle" font-size="9.5" fill="#64748b">100%</text>
+
+  <!-- Bars -->
+  <!-- 95.46% -->
+  <text x="280" y="88" text-anchor="end" font-size="10.5" fill="#1e293b">Nurses: improper disposal [3]</text>
+  <rect x="290" y="75" width="515.5" height="19" rx="3" fill="#0f766e"/>
+  <text x="812" y="88" font-size="10" font-weight="700" fill="#0f172a">95.46%</text>
+
+  <!-- 72% -->
+  <text x="280" y="116" text-anchor="end" font-size="10.5" fill="#1e293b">Want formal take-back system [1]</text>
+  <rect x="290" y="103" width="388.8" height="19" rx="3" fill="#0284c7"/>
+  <text x="686" y="116" font-size="10" font-weight="700" fill="#0f172a">72.0%</text>
+
+  <!-- 69.79% -->
+  <text x="280" y="144" text-anchor="end" font-size="10.5" fill="#1e293b">Doctors: improper disposal [3]</text>
+  <rect x="290" y="131" width="376.9" height="19" rx="3" fill="#0f766e"/>
+  <text x="674" y="144" font-size="10" font-weight="700" fill="#0f172a">69.79%</text>
+
+  <!-- 67% -->
+  <text x="280" y="172" text-anchor="end" font-size="10.5" fill="#1e293b">Unaware of &quot;drug disposal&quot; [1]</text>
+  <rect x="290" y="159" width="361.8" height="19" rx="3" fill="#d97706"/>
+  <text x="659" y="172" font-size="10" font-weight="700" fill="#0f172a">67.0%</text>
+
+  <!-- 47% -->
+  <text x="280" y="200" text-anchor="end" font-size="10.5" fill="#1e293b">Household dustbin disposal [1]</text>
+  <rect x="290" y="187" width="253.8" height="19" rx="3" fill="#dc2626"/>
+  <text x="551" y="200" font-size="10" font-weight="700" fill="#0f172a">47.0%</text>
+
+  <!-- Legend -->
+  <rect x="215" y="239" width="11" height="11" rx="2" fill="#0f766e"/>
+  <text x="231" y="248" font-size="9.5" fill="#334155">Healthcare staff</text>
+  <rect x="338" y="239" width="11" height="11" rx="2" fill="#0284c7"/>
+  <text x="354" y="248" font-size="9.5" fill="#334155">Demand for system</text>
+  <rect x="478" y="239" width="11" height="11" rx="2" fill="#d97706"/>
+  <text x="494" y="248" font-size="9.5" fill="#334155">Awareness gap</text>
+  <rect x="598" y="239" width="11" height="11" rx="2" fill="#dc2626"/>
+  <text x="614" y="248" font-size="9.5" fill="#334155">Household disposal</text>
+</svg>

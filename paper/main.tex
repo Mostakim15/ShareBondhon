@@ -1,0 +1,300 @@
+\pdfoutput=1
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=0.95in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{microtype}
+
+\definecolor{sbteal}{HTML}{0F766E}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=sbteal,
+  citecolor=sbteal,
+  urlcolor=sbteal,
+  pdftitle={ShareBondhon: A Modular Bilingual Multi-Vendor Marketplace Architecture for Safe Essential Goods Redistribution in Bangladesh},
+  pdfauthor={Md Mostakim Hossen and Md Mahadi Hasan}
+}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\title{\textbf{ShareBondhon: A Modular Bilingual Multi-Vendor\\Marketplace Architecture for Safe Essential Goods\\Redistribution in Bangladesh}}
+
+\author{
+  \textbf{Md Mostakim Hossen}\thanks{Email: \href{mailto:mdmostakimhossen0176@gmail.com}{mdmostakimhossen0176@gmail.com}}
+  \quad and \quad
+  \textbf{Md Mahadi Hasan}\thanks{Email: \href{mailto:mahadihasansc97@gmail.com}{mahadihasansc97@gmail.com}} \\[0.4em]
+  Department of Computer Science and Engineering\\
+  Northern University Bangladesh, Dhaka, Bangladesh\\[0.3em]
+  \small Source: \href{https://github.com/Mostakim15/ShareBondhon}{github.com/Mostakim15/ShareBondhon}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+In Bangladesh, unused or expired medicines, reusable books, and surplus clothing frequently enter mixed municipal waste because existing reuse channels are fragmented and lack structured safety controls. This paper presents ShareBondhon, an open-source, bilingual (Bangla--English) multi-vendor marketplace and donation platform designed for safer listing, sale, free community sharing, and redistribution of essential goods across four categories: medicines, books, clothing, and reusable second-hand essentials. Built with a Django~6.1/Django REST Framework backend and a React~19/Vite~6 frontend, the deployed system comprises 18 modular domain apps, 55 UUID-keyed relational models, and 168 versioned REST endpoints under \texttt{/api/v1/}. Core engineering mechanisms include multi-role identity via separate profile tables, hashed six-digit email OTP verification with JWT rotation and Google OAuth~2.0 sign-in, three-layer medicine expiry validation, magic-byte image upload verification, a two-tier seller KYC submission gate (\texttt{PRIMARY} vs.\ \texttt{BUSINESS}), atomic multi-vendor order splitting with a configurable 10\% default commission, database-backed money and bulk-product donations (via SSLCommerz Sandbox and manual accounts), and pluggable courier adapters (RedX and Pathao Sandboxes). Rather than claiming unmeasured user impact, we report exact repository measurements, real automated test results (13 passed and 2 blocked by the newly introduced KYC submit gate in 58.54\,s across 15 integration tests), live cloud integration observations, limitations, and the evaluations needed before large-scale field deployment.
+\end{abstract}
+
+\noindent\textbf{Keywords:} circular economy, multi-vendor marketplace, medicine expiry validation, seller KYC, bilingual web application, Django REST Framework, Bangladesh
+
+\section{Introduction}
+Urban households and institutions in Bangladesh discard large quantities of usable items alongside hazardous consumables every year. For pharmaceuticals, Bangladesh lacks a nationwide medicine take-back infrastructure. In a mixed-methods survey of households in Dhaka Metropolis, Begum et al.~\cite{begum2021disposal} reported that 47\% of respondents threw leftover or expired medicines directly into household dustbins, 67\% were unfamiliar with the term ``drug disposal,'' and 72\% supported establishing a formal return system. A comparative study of rural and urban residents found similar gaps in safe disposal awareness~\cite{hoque2023practice}. More recently, Shakib et al.~\cite{shakib2025knowledge} surveyed 150 healthcare professionals in Dhaka and found that 95.46\% of nurses and 69.79\% of doctors reported disposing of expired or unused medicines improperly via toilets, basins, or household dustbins.
+
+Reusable clothing and paper-based materials face comparable coordination barriers. Studies of Bangladesh's garment sector show that pre-consumer textile solid waste (\emph{jhut}) moves largely through informal, decentralized clusters with inconsistent sorting and limited formal recycling capacity~\cite{akter2025material,azad2025textile}. Similarly, a 2026 study of 15 Secondary Transfer Stations (STSs) in Dhaka North City Corporation reported that low-value recyclables such as white paper and packaging cartons are frequently discarded due to weak source segregation and low economic incentives~\cite{kamal2026recyclable}.
+
+Online platforms can reduce coordination friction for reusing essential goods, yet general classified-ad sites rarely address four combined requirements of local redistribution: (i) category-specific safety and metadata checks (batch numbers and expiry dates for medicines, ISBNs/editions for books, sizes/conditions for clothing), (ii) tiered identity verification (lightweight checks for occasional household sellers versus business licensing for shops and pharmacies), (iii) multi-vendor order splitting with transparent commission accounting alongside zero-fee donations and free community giveaways, and (iv) accessible Bangla--English interfaces with Bangladeshi mobile-number validation.
+
+This paper presents the design, implementation, and honest verification status of ShareBondhon, an open-source modular marketplace developed originally during a five-week CSE~3292 Software Development~III course and subsequently extended into a cloud-deployed system. Our contribution is an applied software architecture and working reference implementation---not a new algorithm or theoretical model. Where eligible sales carry a small configurable commission (default 10\%), community giveaways and donations carry zero platform fee.
+
+\section{Related Work}
+
+\subsection{Waste and Disposal Studies in Bangladesh}
+Empirical research in Bangladesh has mostly documented waste generation and disposal behavior rather than software interventions. Begum et al.~\cite{begum2021disposal} established household medicine disposal baselines in Dhaka, Hoque and Rafi~\cite{hoque2023practice} compared village and city residents, and Shakib et al.~\cite{shakib2025knowledge} examined doctors and nurses in Dhaka. For textiles, Akter et al.~\cite{akter2025material} analyzed material circularity of pre-consumer textile solid waste, while Azad et al.~\cite{azad2025textile} studied the Mirpur waste end-market cluster. For municipal recyclables, Kamal et al.~\cite{kamal2026recyclable} mapped material flows across 15 STSs in Dhaka North.
+
+\subsection{Digital Sharing and Circular Economy Platforms}
+In the sustainability literature, Schwanholz and Leipold~\cite{schwanholz2020sharing} examined digital sharing platforms and found that rapid-growth business models often diverge from strict circular-economy outcomes unless governance and trust mechanisms are explicit. Empirical work on peer-to-peer sharing by Hansmann and Binder~\cite{hansmann2023promoting} highlights trust, information quality, and usability as primary drivers and barriers to participation. Mancha et al.~\cite{mancha2022reorienting} likewise examine how nonprofit digital platform models reorient sharing economies around social benefit and transparent governance. In practice, platforms such as SIRUM~\cite{sirum2026platform} demonstrate the value of structured, legally compliant surplus medicine redistribution in the United States, though SIRUM focuses specifically on institutional medicine donations within U.S.\ regulatory frameworks rather than combining multiple everyday essential categories in a developing-economy context.
+
+\subsection{Research Gap Addressed}
+Table~\ref{tab:comparison} summarizes the gap addressed by ShareBondhon. Bangladesh-focused studies characterize waste problems empirically without providing deployable software systems, while general sharing-economy analyses treat governance conceptually. ShareBondhon translates these domain needs into concrete software safeguards: three-layer medicine expiry checks, two-tier seller KYC enforcement, database-backed donations, multi-vendor commission ledgers, and bilingual Bangla--English onboarding.
+
+\begin{table}[t]
+\centering
+\caption{Comparison of prior literature, existing platform reference, and ShareBondhon's scope.}
+\label{tab:comparison}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}Xccc@{}}
+\toprule
+\textbf{Work / Platform} & \textbf{Primary Focus} & \textbf{BD Context} & \textbf{System Built} & \textbf{Safety / KYC Gates} \\
+\midrule
+Begum et al.\ (2021)~\cite{begum2021disposal} & Household drug disposal survey & Yes & No & N/A \\
+Shakib et al.\ (2025)~\cite{shakib2025knowledge} & Doctors/nurses drug disposal & Yes & No & N/A \\
+Akter et al.\ (2025)~\cite{akter2025material} & Pre-consumer textile circularity & Yes & No & N/A \\
+Kamal et al.\ (2026)~\cite{kamal2026recyclable} & STS recyclable material flow & Yes & No & N/A \\
+Schwanholz \& Leipold (2020)~\cite{schwanholz2020sharing} & Sharing platform business models & No & No & Conceptual \\
+Hansmann \& Binder (2023)~\cite{hansmann2023promoting} & P2P sharing drivers \& barriers & No & No & Empirical survey \\
+Mancha et al.\ (2022)~\cite{mancha2022reorienting} & Nonprofit sharing platform model & No & No & Governance framework \\
+SIRUM~\cite{sirum2026platform} & Surplus medicine redistribution & No & Yes (External) & Legal/institutional \\
+\textbf{ShareBondhon (Ours)} & \textbf{Bilingual multi-vendor + donation platform} & \textbf{Yes} & \textbf{Yes (Live)} & \textbf{3-layer expiry + 2-tier KYC} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Methodology and System Architecture}
+ShareBondhon uses a decoupled client--server architecture organized around a modular monolith backend (Figure~\ref{fig:arch}). A modular monolith keeps transactional integrity simple---allowing atomic order splitting, wallet updates, and audit logging within a single database transaction---while preserving clean app boundaries for future extraction if scale demands it.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_architecture.pdf}
+\caption{High-level architecture of ShareBondhon deployed across Vercel (React~19/Vite~6) and Render (Django~6.1/DRF with PostgreSQL~18.7). Solid boxes denote implemented components; the bottom dashed box lists planned future modules not yet implemented.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Key Architectural Decisions}
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Multi-role identity via separate profile tables:} Instead of a single mutually exclusive role enum, ShareBondhon attaches optional \texttt{CustomerProfile}, \texttt{SellerProfile}, \texttt{ManagerProfile}, and \texttt{AdminProfile} tables to a custom UUID-keyed \texttt{User}. A citizen can buy, donate, and sell from one verified account while manager APIs remain isolated from Django admin privileges.
+  \item \textbf{UUID primary keys and immutable snapshots:} All 55 domain models inherit a shared \texttt{UUIDModel} base class for non-sequential public identifiers and PostgreSQL portability. Monetary fields use fixed-precision \texttt{DecimalField} columns. Order addresses, product details, and audit diffs are captured in \texttt{JSONField} snapshots so historical records remain unchanged when listings are edited.
+  \item \textbf{Service-layer transactional isolation:} Sensitive state changes---stock reservation, multi-vendor order splitting, commission ledgering, wallet balance settlement, and refunds---are isolated inside \texttt{services.py} modules wrapped in \texttt{transaction.atomic()} blocks with \texttt{select\_for\_update()} row locks.
+  \item \textbf{Dual-database and deployment portability:} Local development defaults to SQLite via a \texttt{DATABASE\_URL} fallback, while production uses PostgreSQL~18.7 via \texttt{psycopg} without schema changes. Static assets and self-hosted OpenAPI/Swagger UI assets (\texttt{drf-spectacular-sidecar}) are served through WhiteNoise.
+  \item \textbf{Pluggable courier adapter pattern:} Automated shipping follows a provider registry (\texttt{PROVIDER\_REGISTRY}) decoupling core fulfillment logic from external APIs. RedX and Pathao Sandbox adapters are implemented behind a common interface, with a placeholder slot reserved for Steadfast.
+\end{enumerate}
+
+\section{Implementation}
+
+\subsection{Repository and Deployment Metrics}
+Table~\ref{tab:metrics} reports exact measurements audited directly from the repository (excluding virtual environments, migrations, and compiled caches) alongside the earlier course-milestone draft for transparency.
+
+\begin{table}[t]
+\centering
+\caption{Verified codebase and deployment metrics audited against the repository (December 2026).}
+\label{tab:metrics}
+\small
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+\textbf{Metric} & \textbf{Early Draft} & \textbf{Current Audit} & \textbf{Notes} \\
+\midrule
+Modular Django apps & 18 & \textbf{18} & Domain-separated under \texttt{apps/} \\
+UUID-keyed domain models & 49 & \textbf{55} & +Donations, Offers, ShippingRate, KYC \\
+Versioned \texttt{/api/v1/} routes & 131 & \textbf{168} & Documented via OpenAPI~3 \\
+Backend Python files (LOC) & 168 (12,320) & \textbf{169 (12,994)} & Excl.\ migrations, env, caches \\
+Frontend JS/JSX files (LOC) & 52 (18,523) & \textbf{53 (19,559)} & React~19.1, Vite~6.3.5, \texttt{lucide-react} \\
+Frontend CSS files (LOC) & 5 (3,767) & \textbf{5 (3,987)} & Mobile-responsive bilingual layout \\
+Integration test functions & 15 (unrun) & \textbf{15 (executed)} & \texttt{pytest} 9.2.0 (1,152 lines) \\
+Production hosting & Planned & \textbf{Live} & Vercel + Render + PostgreSQL~18.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Category Safety, Two-Tier Seller KYC, and Free/Discount Pricing}
+Each product in the core \texttt{products} table may attach a \texttt{OneToOneField} to \texttt{MedicineDetails}, \texttt{BookDetails}, or \texttt{ClothingDetails}. Listings also support \texttt{original\_price}, \texttt{is\_free}, and computed \texttt{discount\_percent}; marking an item as free forces \texttt{price = 0.00} so community recipients pay only the zone-based delivery charge (\texttt{ShippingRate}: default 80~BDT inside Dhaka, 120~BDT outside Dhaka, configurable by managers).
+
+For medicines, ShareBondhon enforces expiry compliance across three layers (Figure~\ref{fig:pipelines}a): (1) serializer validation rejecting \texttt{expiry\_date <= today} or \texttt{expiry\_date <= manufacturing\_date}, (2) a database-level \texttt{CheckConstraint} (\texttt{chk\_medicine\_expiry\_after\_mfg}), and (3) mandatory manager re-check before entering \texttt{PUBLISHED} status. Product image uploads (maximum 4 per product, 4\,MB each) pass extension whitelisting (\texttt{.jpg}, \texttt{.jpeg}, \texttt{.png}, \texttt{.webp}), content-type checks, and magic-byte header verification. To prevent ephemeral disk loss on Render's free tier, \texttt{ProductImageSerializer.get\_image\_url()} also supports persistent HTTPS URLs stored in \texttt{image\_key}.
+
+To avoid imposing commercial paperwork on everyday citizens, seller verification splits into two tiers:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+  \item \textbf{PRIMARY (Individual):} requires pickup address, NID number, NID-verified Bangladeshi phone number, and front/back NID photos.
+  \item \textbf{BUSINESS (Shop/Pharmacy/Organization):} adds trade license number and document, optional/secondary TIN details, and mandatory drug license number and document for \texttt{PHARMACY} accounts.
+\end{itemize}
+Draft creation remains open for quick preparation, but \texttt{POST /api/v1/products/\{id\}/submit/} strictly blocks review submission with HTTP~400 (\texttt{kyc\_required=True}) until \texttt{get\_kyc\_missing\_items()} returns empty. Phone numbers across registration, addresses, KYC, checkout, and donations share \texttt{normalize\_bd\_phone()} and the bilingual \texttt{BdPhoneInput} component, which strips formatting, normalizes \texttt{+880}/\texttt{880} prefixes and Bangla digits, and enforces \verb|^01[3-9]\d{8}$|.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_pipelines.pdf}
+\caption{Core safety and transactional workflows: (a) three-layer medicine expiry checks, magic-byte validation, and two-tier seller KYC submission gate; (b) atomic multi-vendor checkout, 10\% default commission split, settlement, and post-delivery refund reversal.}
+\label{fig:pipelines}
+\end{figure}
+
+\subsection{Authentication, OTP, Multi-Vendor Checkout, and Payouts}
+Account verification uses a six-digit OTP stored exclusively as a password hash (\texttt{code\_hash}), with a 5-minute expiry window, 5 maximum attempts, and a 60-second resend cooldown. Unverified accounts cannot obtain JWT tokens via password login (HTTP~403). Sessions use SimpleJWT access/refresh tokens with rotation and logout blacklisting, complemented by Google OAuth~2.0 sign-in for streamlined customer onboarding.
+
+During checkout, items from $N$ distinct sellers are split atomically inside \texttt{transaction.atomic()} with row-level \texttt{select\_for\_update()} locks into one parent \texttt{Order} and $N$ per-seller \texttt{SellerOrder} records (Figure~\ref{fig:pipelines}b). For each order line item $i$ with unit price $p_i$, quantity $q_i$, and applicable commission rate $r_i \in [0, 1]$ (category/global override or default $r = 0.10$):
+\begin{equation}
+  s_i = p_i \cdot q_i, \qquad c_i = s_i \cdot r_i, \qquad e_i = s_i - c_i
+\end{equation}
+where $s_i$ is the line subtotal, $c_i$ is platform commission logged in \texttt{CommissionTransaction}, and $e_i$ is credited to \texttt{SellerWallet.pending\_balance}. Both SSLCommerz Sandbox online payments and Cash on Delivery (COD) are supported; delivery confirmation settles pending earnings to \texttt{available\_balance}. Payout requests require email OTP verification, cap saved payout methods at two per seller, and lock approved bank details against unauthorized edits. Refund appeals are blocked prior to delivery and require manager review with exact full-amount balance reversal.
+
+\subsection{Database-Backed Donations and Promotional Controls}
+Unlike the earliest course-milestone draft (which stored pledges only in browser \texttt{localStorage}), the current platform persists all donations inside PostgreSQL through \texttt{Donation} and \texttt{DonationAccount} models in \texttt{apps/dashboard/}. Donors can submit either:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+  \item \textbf{Money Donations:} purpose-tagged (\texttt{MEDICINE\_FUND}, \texttt{EDUCATION\_BOOKS}, \texttt{WINTER\_CLOTHES}, \texttt{EMERGENCY\_RELIEF}, or \texttt{GENERAL\_WELFARE}) with donor message, processed via SSLCommerz Sandbox (auto-setting \texttt{status="CONFIRMED"}, \texttt{payment\_method="Bank Transfer"}, and \texttt{transaction\_ref=bank\_tran\_id} upon callback) or manual transfer instructions pulled from manager-configured bKash, Nagad, and Bank accounts.
+  \item \textbf{Product / Bulk Donations:} requiring item category, quantity, condition, and a mandatory pickup address for volunteer or courier collection.
+\end{itemize}
+Managers also control compact bilingual \texttt{OfferBanner} entries (\texttt{OFFER}, \texttt{NOTICE}, \texttt{AD}) rendered above the catalog on the storefront.
+
+\section{Verification Results and Discussion}
+
+\subsection{Automated Integration Test Execution}
+We executed the repository's 15-test end-to-end integration suite (\texttt{tests/test\_sharebondhon\_api.py}, 1,152 lines) on Python~3.14.6, Django~6.1.4, and \texttt{pytest}~9.2.0 against local SQLite. Table~\ref{tab:tests} reports the exact observed outcomes without altering test code or omitting failures.
+
+\begin{table}[t]
+\centering
+\caption{Executed \texttt{pytest} integration suite results (\texttt{13 passed, 2 failed in 58.54\,s}). Both failures arise from legacy fixtures lacking two-tier KYC fields required by the newer submission gate.}
+\label{tab:tests}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}X>{\centering\arraybackslash}p{1.5cm}@{}}
+\toprule
+\textbf{Category} & \textbf{Test Functions (\texttt{test\_sharebondhon\_api.py})} & \textbf{Result} \\
+\midrule
+Schema \& Health & \texttt{test\_health\_and\_openapi\_schema\_cover\_all\_v1\_modules} & PASS \\
+Auth \& OTP Security & \texttt{test\_customer\_registration\_otp\_and\_jwt\_login\_flow}; \texttt{test\_otp\_expiry\_and\_attempt\_limits}; \texttt{test\_password\_reset\_flow\_and\_enumeration\_safety}; \texttt{test\_seller\_registration\_similar\_password\_returns\_400\_json\_not\_500} & 4 PASS \\
+Governance \& KYC & \texttt{test\_single\_user\_can\_be\_both\_customer\_and\_seller\_and\_manager\_approval\_audits}; \texttt{test\_manager\_can\_send\_remarks\_and\_warnings\_to\_approved\_seller\_with\_counts} & 2 PASS \\
+Orders \& Ledger & \texttt{test\_multi\_vendor\_checkout\_commission\_wallet\_and\_cancel\_releases\_stock}; \texttt{test\_delivery\_settlement\_and\_manager\_payout\_reject\_refund}; \texttt{test\_cod\_shipping\_commission\_and\_full\_refund\_balance} & 3 PASS \\
+Payouts \& Refunds & \texttt{test\_bank\_payout\_details\_seller\_update\_and\_lock\_on\_approval}; \texttt{test\_payout\_requires\_email\_otp\_and\_saved\_methods\_max\_two}; \texttt{test\_refund\_appeal\_blocked\_before\_delivery\_and\_manager\_approval} & 3 PASS \\
+Medicine \& Media (Legacy fixtures) & \texttt{test\_medicine\_expiry\_safety\_compliance\_and\_product\_approval} (L306: HTTP~400 vs.\ 200); \texttt{test\_multi\_angle\_image\_upload\_size\_check\_and\_selective\_manager\_approval} (L725: HTTP~400 vs.\ 200) & \textbf{2 FAIL*} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent\textit{*Root-cause finding:} Both failures occur strictly on \texttt{POST /api/v1/products/\{id\}/submit/}, after draft creation and image/expiry checks passed. Inspection of \texttt{apps/products/views.py} confirms that the newly deployed two-tier KYC gate returns HTTP~400 (\texttt{kyc\_required=True}) because those two older test fixtures do not upload NID/license documents. Thus, the failures document real enforcement of the KYC gate while highlighting an outdated test suite that must be updated to restore green CI.
+
+\subsection{Live Deployment & Sandbox Integration Observations}
+The system is deployed on Vercel (frontend) and Render with PostgreSQL~18.7 (backend). A live audit verified that \texttt{/api/v1/dashboard/offers/} returns HTTP~200 with valid CORS headers for the Vercel origin, and the production database contains 4 categories, 10 subcategories, 5 seeded seller profiles, 14 published demo products (including 2 free shares), 2 pending products, 18 approved HTTPS image URLs, 4 active offer banners, 3 demo donation accounts, and 3 sample donations (while preserving 5 existing user accounts). During courier sandbox testing, \textbf{RedX Sandbox} responded with \texttt{200 OK} for store and area lookups, whereas \textbf{Pathao Sandbox} completed TCP~443 handshakes but timed out on HTTP requests (\texttt{curl: 28}); ShareBondhon surfaces that error honestly rather than simulating successful dispatch.
+
+Figure~\ref{fig:litgaps} summarizes the motivating Dhaka waste-disposal and awareness gaps synthesized strictly from prior literature~\cite{begum2021disposal,shakib2025knowledge}; it contains \emph{no} ShareBondhon user or transaction metrics.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig3_literature_gaps.pdf}
+\caption{Published improper medicine disposal and awareness gaps in Dhaka studies~\cite{begum2021disposal,shakib2025knowledge}. No ShareBondhon user or waste-diversion data are claimed.}
+\label{fig:litgaps}
+\end{figure}
+
+\section{Limitations}
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{No field study or load benchmarks:} We have not yet conducted concurrent PostgreSQL load testing (e.g., Locust/k6 under heavy \texttt{select\_for\_update()} contention), formal usability evaluation (e.g., System Usability Scale surveys among Bangla/English speakers), or real-world waste-diversion measurements.
+  \item \textbf{Physical and regulatory boundaries for medicines:} Software rules validate user-entered dates and document uploads but cannot detect counterfeit packaging, tampering, or heat/humidity degradation. Commercial medicine redistribution in Bangladesh requires formal legal compliance review with the Directorate General of Drug Administration (DGDA).
+  \item \textbf{Ephemeral file storage in free-tier deployment:} While external HTTPS product URLs persist reliably in PostgreSQL, user-uploaded KYC files, product photos, and offer banners stored on Render's local disk are vulnerable to restart loss until migrated to durable object storage (e.g., S3 or Cloudflare R2).
+  \item \textbf{Sandbox-only external gateways:} SSLCommerz, Pathao, and RedX are wired against sandbox credentials. Real financial settlements and live parcel pickups require merchant KYB onboarding, webhook hardening, and resolving Pathao's sandbox HTTP timeout.
+  \item \textbf{Outdated legacy test fixtures and demo-only metrics:} Two existing \texttt{pytest} tests must be updated with KYC fixtures to reach 15/15 passing CI, and storefront marketing strings (such as ``up to 50\%'' savings) represent design goals rather than measured averages.
+\end{enumerate}
+
+\section{Future Work}
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{CI repair and concurrency benchmarking:} Update the two legacy KYC test fixtures, add dedicated tests for donations, two-tier KYC, and auto-shipping adapters, execute CI in GitHub Actions against PostgreSQL, and publish reproducible latency/throughput benchmarks.
+  \item \textbf{Object storage and background scheduling:} Migrate \texttt{FileField} uploads to S3/R2, offload email/OTP delivery to asynchronous queues, and schedule periodic tasks (e.g., Celery Beat) to auto-unpublish published medicines when they reach \texttt{expiry\_date}.
+  \item \textbf{Remaining planned social modules:} Implement the remaining eight planned modules (\texttt{exchanges}, \texttt{organizations}, \texttt{chat}, \texttt{coupons}, \texttt{referrals}, \texttt{loyalty}, \texttt{recommendations}, and \texttt{fraud\_detection}) to support NGO-verified bulk distribution.
+  \item \textbf{Field pilot and regulatory review:} Conduct a supervised bilingual pilot study with university students, pharmacies, and NGOs in Dhaka after obtaining appropriate institutional and DGDA guidance.
+\end{enumerate}
+
+\section{Conclusion}
+ShareBondhon shows how a modular, bilingual multi-vendor marketplace and donation platform can address everyday reuse and redistribution challenges in Bangladesh inside a maintainable monolithic architecture. Across 18 Django apps, 55 UUID-keyed models, 168 versioned REST endpoints, and a React~19 frontend deployed on Vercel and Render, the system integrates multi-role identity, OTP and Google OAuth authentication, three-layer medicine expiry validation, two-tier seller KYC enforcement, database-backed money and bulk-product donations, free community sharing, atomic multi-vendor commission ledgers, and pluggable courier adapters. By correcting prior bibliographic errors, transparently reporting real test outcomes (including 2 legacy fixtures blocked by the new KYC gate), and stating operational and regulatory limitations plainly, this work provides an honest, reproducible foundation for both academic evaluation and practical community-scale deployment.
+
+\begin{thebibliography}{10}
+
+\bibitem{begum2021disposal}
+M.~M. Begum, S.~F. Rivu, M.~M.~A. Hasan, T.~T. Nova, M.~M. Rahman, M.~A. Alim, M.~S. Uddin, A.~Islam, N.~Nurnahar, N.~Tabassum, M.~M.~R. Moni, R.~Roselin, M.~Das, R.~Begum, and M.~S. Rahman.
+\newblock Disposal practices of unused and leftover medicines in the households of Dhaka Metropolis.
+\newblock {\em Pharmacy}, 9(2):103, 2021.
+\newblock doi:\href{https://doi.org/10.3390/pharmacy9020103}{10.3390/pharmacy9020103}.
+
+\bibitem{hoque2023practice}
+M.~Hoque and I.~K. Rafi.
+\newblock Practice and awareness about unused and expired drug disposal among village people and city people in Bangladesh.
+\newblock {\em GSC Biological and Pharmaceutical Sciences}, 24(3):132--139, 2023.
+\newblock doi:\href{https://doi.org/10.30574/gscbps.2023.24.3.0377}{10.30574/gscbps.2023.24.3.0377}.
+
+\bibitem{shakib2025knowledge}
+F.~A.~F. Shakib, T.~Ratul, and M.~B. Uddin.
+\newblock Knowledge, attitude, and practice of doctors and nurses about the disposal of expired and unused medicines in Dhaka city.
+\newblock {\em Journal of Applied Pharmaceutical Science}, 15(4):202--211, 2025.
+\newblock doi:\href{https://doi.org/10.7324/JAPS.2025.168906}{10.7324/JAPS.2025.168906}.
+
+\bibitem{akter2025material}
+M.~M.~K. Akter, U.~N. Haq, A.~K. Azad, M.~K. Hassan, F.~Montaser, A.~H. Rajib, M.~A.~H. Khan, and M.~A. Uddin.
+\newblock Material circularity of pre-consumer textile solid waste: Learning from Bangladesh.
+\newblock {\em PLOS Sustainability and Transformation}, 4(4):e0000168, 2025.
+\newblock doi:\href{https://doi.org/10.1371/journal.pstr.0000168}{10.1371/journal.pstr.0000168}.
+
+\bibitem{azad2025textile}
+A.~K. Azad, U.~N. Haq, M.~M.~K. Akter, and M.~A. Uddin.
+\newblock Textile solid waste end-market in the circular economy: The Mirpur cluster in Bangladesh.
+\newblock {\em Journal of Advanced Manufacturing and Processing}, 7(3):e70007, 2025.
+\newblock doi:\href{https://doi.org/10.1002/amp2.70007}{10.1002/amp2.70007}.
+
+\bibitem{kamal2026recyclable}
+A.~K.~I. Kamal, F.~Ahmed, M.~Rasheduzzaman, S.~Parvin, S.~Zahir, M.~A.~T.~M.~T. Rahman, and P.~K. Mondal.
+\newblock Recyclable material flow and market dynamics in secondary transfer stations in Dhaka, Bangladesh.
+\newblock {\em Waste}, 4(3):28, 2026.
+\newblock doi:\href{https://doi.org/10.3390/waste4030028}{10.3390/waste4030028}.
+
+\bibitem{schwanholz2020sharing}
+J.~Schwanholz and S.~Leipold.
+\newblock Sharing for a circular economy? An analysis of digital sharing platforms' principles and business models.
+\newblock {\em Journal of Cleaner Production}, 269:122327, 2020.
+\newblock doi:\href{https://doi.org/10.1016/j.jclepro.2020.122327}{10.1016/j.jclepro.2020.122327}.
+
+\bibitem{hansmann2023promoting}
+R.~Hansmann and C.~R. Binder.
+\newblock Promoting synergies for sustainability through peer-to-peer sharing: an analysis of drivers and barriers.
+\newblock {\em International Journal of Sustainable Development \& World Ecology}, 30(7):792--813, 2023.
+\newblock doi:\href{https://doi.org/10.1080/13504509.2023.2205831}{10.1080/13504509.2023.2205831}.
+
+\bibitem{mancha2022reorienting}
+R.~Mancha, D.~Nersessian, and J.~Marthinsen.
+\newblock Reorienting the sharing economy for social benefit: the nonprofit digital platform business model.
+\newblock {\em Social Responsibility Journal}, 18(5):918--934, 2022.
+\newblock Published online June 2021. doi:\href{https://doi.org/10.1108/SRJ-09-2020-0386}{10.1108/SRJ-09-2020-0386}.
+
+\bibitem{sirum2026platform}
+{SIRUM}.
+\newblock Supporting Initiatives to Redistribute Unused Medicine ({SIRUM}).
+\newblock \url{https://sirum.org}, 2026.
+\newblock Accessed December 2026.
+
+\end{thebibliography}
+
+\end{document}
