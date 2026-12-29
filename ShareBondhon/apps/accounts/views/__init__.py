@@ -20,6 +20,12 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from apps.accounts.backoff import (
+    clear_failures,
+    get_client_ip,
+    get_retry_after,
+    record_failure,
+)
 from apps.accounts.models import CustomerProfile, EmailOTP, User, UserVerification
 from apps.accounts.otp import (
     EmailDeliveryError,
@@ -96,7 +102,20 @@ class RegisterCustomerView(APIView):
         serializer = CustomerRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        issue_email_otp(user, EmailOTP.Purpose.REGISTER)
+        try:
+            issue_email_otp(user, EmailOTP.Purpose.REGISTER)
+        except EmailDeliveryError:
+            logger.exception("Unable to deliver registration OTP for user_id=%s", user.pk)
+            return Response(
+                {
+                    "message": (
+                        "Account created, but the verification email could not be delivered right now. "
+                        "Please click 'Resend OTP' in a moment or try Google Sign-In."
+                    ),
+                    "email_delivery_failed": True,
+                },
+                status=status.HTTP_201_CREATED,
+            )
         return Response(
             {"message": "Registration successful. Verify your email to continue."},
             status=status.HTTP_201_CREATED,
@@ -118,7 +137,20 @@ class RegisterSellerView(APIView):
         serializer = SellerRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        issue_email_otp(user, EmailOTP.Purpose.REGISTER)
+        try:
+            issue_email_otp(user, EmailOTP.Purpose.REGISTER)
+        except EmailDeliveryError:
+            logger.exception("Unable to deliver seller registration OTP for user_id=%s", user.pk)
+            return Response(
+                {
+                    "message": (
+                        "Seller account created, but the verification email could not be delivered right now. "
+                        "Please click 'Resend OTP' in a moment or try Google Sign-In."
+                    ),
+                    "email_delivery_failed": True,
+                },
+                status=status.HTTP_201_CREATED,
+            )
         return Response(
             {"message": "Registration successful. Verify your email to continue."},
             status=status.HTTP_201_CREATED,
@@ -139,17 +171,31 @@ class VerifyEmailOTPView(APIView):
     def post(self, request):
         serializer = OTPVerificationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        email_key = f"{serializer.validated_data['email'].lower()}:{get_client_ip(request)}"
+        retry_after = get_retry_after("otp_register", email_key)
+        if retry_after > 0:
+            return Response(
+                {
+                    "detail": f"Too many wrong OTP attempts. Please wait {retry_after} seconds before trying again.",
+                    "retry_after": retry_after,
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         user = User.objects.filter(email__iexact=serializer.validated_data["email"]).first()
         if not user or user.is_verified:
-            return Response(
-                {"detail": "The verification code is invalid or expired."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            cooldown = record_failure("otp_register", email_key)
+            resp = {"detail": "The verification code is invalid or expired."}
+            if cooldown:
+                resp["retry_after"] = cooldown
+            return Response(resp, status=status.HTTP_400_BAD_REQUEST)
         if not verify_email_otp(user, EmailOTP.Purpose.REGISTER, serializer.validated_data["otp"]):
-            return Response(
-                {"detail": "The verification code is invalid or expired."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            cooldown = record_failure("otp_register", email_key)
+            resp = {"detail": "The verification code is invalid or expired."}
+            if cooldown:
+                resp["retry_after"] = cooldown
+                resp["detail"] = f"Invalid OTP. Please wait {cooldown} seconds before trying again."
+            return Response(resp, status=status.HTTP_400_BAD_REQUEST)
+        clear_failures("otp_register", email_key)
         now = timezone.now()
         user.is_verified = True
         user.save(update_fields=["is_verified", "updated_at"])
@@ -205,8 +251,43 @@ class LoginView(APIView):
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = User.objects.filter(email__iexact=serializer.validated_data["email"]).first()
+        email_val = serializer.validated_data["email"].strip()
+        login_key = f"{email_val.lower()}:{get_client_ip(request)}"
+        retry_after = get_retry_after("login", login_key)
+        if retry_after > 0:
+            return Response(
+                {
+                    "detail": f"Too many failed attempts. Please wait {retry_after} seconds before trying again.",
+                    "retry_after": retry_after,
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        user = User.objects.filter(email__iexact=email_val).first()
+        if user and not user.has_usable_password():
+            return Response(
+                {
+                    "detail": (
+                        "This account was created with Google Sign-In and does not have a password yet. "
+                        "Use 'Continue with Google' or click 'Forgot Password' to set one via email OTP."
+                    ),
+                    "code": "google_only_account",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if not user or not user.check_password(serializer.validated_data["password"]):
+            cooldown = record_failure("login", login_key)
+            if cooldown > 0:
+                return Response(
+                    {
+                        "detail": (
+                            f"Invalid email or password. Account login is temporarily paused "
+                            f"for {cooldown} seconds to protect your account."
+                        ),
+                        "retry_after": cooldown,
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
             return Response(
                 {"detail": "Invalid email or password."},
                 status=status.HTTP_401_UNAUTHORIZED,
@@ -221,6 +302,7 @@ class LoginView(APIView):
                 {"detail": "Email verification is required."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        clear_failures("login", login_key)
         return Response(build_token_response(user), status=status.HTTP_200_OK)
 
 
@@ -494,14 +576,27 @@ class PasswordResetVerifyOTPView(APIView):
     def post(self, request):
         serializer = PasswordResetVerifySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        reset_key = f"{serializer.validated_data['email'].lower()}:{get_client_ip(request)}"
+        retry_after = get_retry_after("otp_reset", reset_key)
+        if retry_after > 0:
+            return Response(
+                {
+                    "detail": f"Too many wrong OTP attempts. Please wait {retry_after} seconds before trying again.",
+                    "retry_after": retry_after,
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         user = User.objects.filter(email__iexact=serializer.validated_data["email"]).first()
         if not user or not verify_email_otp(
             user, EmailOTP.Purpose.RESET, serializer.validated_data["otp"]
         ):
-            return Response(
-                {"detail": "The verification code is invalid or expired."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            cooldown = record_failure("otp_reset", reset_key)
+            resp = {"detail": "The verification code is invalid or expired."}
+            if cooldown:
+                resp["retry_after"] = cooldown
+                resp["detail"] = f"Invalid OTP. Please wait {cooldown} seconds before trying again."
+            return Response(resp, status=status.HTTP_400_BAD_REQUEST)
+        clear_failures("otp_reset", reset_key)
         token = PasswordResetTokenGenerator().make_token(user)
         return Response({"reset_token": token})
 

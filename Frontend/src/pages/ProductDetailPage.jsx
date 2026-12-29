@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Heart,
+  MessageSquare,
   Package,
   Pill,
   Recycle,
@@ -21,7 +22,7 @@ import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { normalizeProduct } from "../services/api";
 import { unwrapList } from "../services/apiClient";
-import { ordersApi, productsApi, reviewsApi } from "../services/endpoints";
+import { chatApi, ordersApi, productsApi, reviewsApi } from "../services/endpoints";
 import { CATEGORY_META } from "../utils/format";
 
 function FallbackIcon({ categoryKey }) {
@@ -367,6 +368,42 @@ export default function ProductDetailPage({
                   <Heart size={18} />
                   <span>{t.wishlist}</span>
                 </button>
+                {product.sellerId && (
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    style={{ height: 48 }}
+                    onClick={async () => {
+                      if (!isAuthenticated) {
+                        onNotify?.(
+                          isBn ? "চ্যাট করতে প্রথমে লগইন করুন।" : "Please sign in to chat with the seller.",
+                          "info"
+                        );
+                        onOpenLogin?.();
+                        return;
+                      }
+                      try {
+                        const th = await chatApi.openThread({
+                          seller_id: product.sellerId,
+                          product_id: product.id,
+                        });
+                        if (th?.id) {
+                          sessionStorage.setItem("sb_open_chat_thread", th.id);
+                        }
+                        onNotify?.(
+                          isBn ? "চ্যাট খোলা হয়েছে — অ্যাকাউন্ট → মেসেজ ট্যাবে যান।" : "Chat opened — go to Account → Messages tab.",
+                          "success"
+                        );
+                        window.location.href = "/account?tab=chat";
+                      } catch (err) {
+                        onNotify?.(err.message, "error");
+                      }
+                    }}
+                  >
+                    <MessageSquare size={17} />
+                    <span>{isBn ? "বিক্রেতার সাথে চ্যাট" : "Chat Seller"}</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -399,6 +436,15 @@ export default function ProductDetailPage({
                   <div className="detail-box"><div className="detail-label">{isBn ? "প্রস্তুতকারক" : "Manufacturer"}</div><div className="detail-value">{product.medicineDetails.manufacturer}</div></div>
                   <div className="detail-box"><div className="detail-label">{isBn ? "ব্যাচ নম্বর" : "Batch No"}</div><div className="detail-value numeric">{product.medicineDetails.batchNumber}</div></div>
                   <div className="detail-box"><div className="detail-label">{isBn ? "মেয়াদোত্তীর্ণের তারিখ" : "Expiry Date"}</div><div className="detail-value numeric">{product.medicineDetails.expiryDate}</div></div>
+                  {product.medicineDetails.unitsPerStrip && (
+                    <div className="detail-box"><div className="detail-label">{isBn ? "প্রতি পাতায় সংখ্যা" : "Units / Strip"}</div><div className="detail-value numeric">{fmtDigits(product.medicineDetails.unitsPerStrip)}</div></div>
+                  )}
+                  {product.medicineDetails.unitPrice != null && (
+                    <div className="detail-box"><div className="detail-label">{isBn ? "একক দাম (প্রতি পিস)" : "Unit Price"}</div><div className="detail-value numeric">{fmtMoney(product.medicineDetails.unitPrice)}</div></div>
+                  )}
+                  {product.medicineDetails.stripPrice != null && (
+                    <div className="detail-box"><div className="detail-label">{isBn ? "পাতার দাম (স্ট্রিপ)" : "Strip Price"}</div><div className="detail-value numeric">{fmtMoney(product.medicineDetails.stripPrice)}</div></div>
+                  )}
                 </>
               )}
 

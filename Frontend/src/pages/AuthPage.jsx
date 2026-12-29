@@ -12,6 +12,7 @@ import {
 import BdPhoneInput from "../components/BdPhoneInput";
 import BrandLogo from "../components/BrandLogo";
 import GoogleSignInButton from "../components/GoogleSignInButton";
+import PasswordInput from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { accountsApi } from "../services/endpoints";
@@ -41,6 +42,13 @@ export default function AuthPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
   // Shared credentials
   const [email, setEmail] = useState("");
@@ -145,6 +153,7 @@ export default function AuthPage({
       if (err.status === 403 && String(err.message).toLowerCase().includes("verification")) {
         setOtpEmail(email.trim());
       }
+      if (err.retryAfter > 0) setCooldown(err.retryAfter);
       setError(err.message);
     } finally {
       setLoading(false);
@@ -412,19 +421,23 @@ export default function AuthPage({
                     {isBn ? "পাসওয়ার্ড ভুলে গেছেন?" : "Forgot password?"}
                   </button>
                 </div>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
+                  autoComplete="current-password"
                 />
               </div>
 
-              <button type="submit" className="checkout-btn" disabled={loading}>
+              <button type="submit" className="checkout-btn" disabled={loading || cooldown > 0}>
                 <LogIn size={18} />
                 <span>
-                  {loading
+                  {cooldown > 0
+                    ? isBn
+                      ? `অপেক্ষা করুন (${cooldown} সেকেন্ড)`
+                      : `Please wait (${cooldown}s)`
+                    : loading
                     ? isBn ? "লগইন হচ্ছে..." : "Signing in..."
                     : isBn ? "লগইন করুন" : "Log in"}
                 </span>
@@ -619,12 +632,12 @@ export default function AuthPage({
             <div className="form-grid">
               <div className="form-field">
                 <label>{isBn ? "পাসওয়ার্ড *" : "Password *"}</label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
+                  autoComplete="new-password"
                 />
                 <span className={`field-hint ${passwordTooSimilar ? "warn" : ""}`}>
                   {passwordTooSimilar
@@ -638,12 +651,12 @@ export default function AuthPage({
               </div>
               <div className="form-field">
                 <label>{isBn ? "পাসওয়ার্ড নিশ্চিত করুন *" : "Confirm password *"}</label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   value={passwordConfirm}
                   onChange={(e) => setPasswordConfirm(e.target.value)}
                   placeholder="••••••••"
+                  autoComplete="new-password"
                 />
                 {passwordConfirm && (
                   <span className={`field-hint ${password === passwordConfirm ? "ok" : "warn"}`}>
@@ -738,11 +751,11 @@ export default function AuthPage({
               <div className="form-grid">
                 <div className="form-field">
                   <label>{isBn ? "নতুন পাসওয়ার্ড" : "New password"}</label>
-                  <input type="password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                  <PasswordInput required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
                 </div>
                 <div className="form-field">
                   <label>{isBn ? "নিশ্চিত করুন" : "Confirm password"}</label>
-                  <input type="password" required value={newPasswordConfirm} onChange={(e) => setNewPasswordConfirm(e.target.value)} />
+                  <PasswordInput required value={newPasswordConfirm} onChange={(e) => setNewPasswordConfirm(e.target.value)} autoComplete="new-password" />
                 </div>
               </div>
             )}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import BdPhoneInput from "./BdPhoneInput";
+import PasswordInput from "./PasswordInput";
 import {
   ArrowLeft,
   ArrowRight,
@@ -343,12 +344,12 @@ export default function LoginModal({
                     {isBn ? "পাসওয়ার্ড ভুলে গেছেন?" : "Forgot password?"}
                   </button>
                 </div>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
+                  autoComplete="current-password"
                 />
               </div>
 
@@ -530,11 +531,11 @@ export default function LoginModal({
             <div className="form-grid">
               <div className="form-field">
                 <label>{isBn ? "পাসওয়ার্ড *" : "Password *"}</label>
-                <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+                <PasswordInput required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
               </div>
               <div className="form-field">
                 <label>{isBn ? "নিশ্চিত করুন *" : "Confirm *"}</label>
-                <input type="password" required value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} />
+                <PasswordInput required value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} autoComplete="new-password" />
               </div>
             </div>
 
@@ -617,11 +618,11 @@ export default function LoginModal({
               <div className="form-grid">
                 <div className="form-field">
                   <label>{isBn ? "নতুন পাসওয়ার্ড" : "New password"}</label>
-                  <input type="password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                  <PasswordInput required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
                 </div>
                 <div className="form-field">
                   <label>{isBn ? "নিশ্চিত করুন" : "Confirm password"}</label>
-                  <input type="password" required value={newPasswordConfirm} onChange={(e) => setNewPasswordConfirm(e.target.value)} />
+                  <PasswordInput required value={newPasswordConfirm} onChange={(e) => setNewPasswordConfirm(e.target.value)} autoComplete="new-password" />
                 </div>
               </div>
             )}

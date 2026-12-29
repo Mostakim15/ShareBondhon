@@ -158,6 +158,8 @@ export async function apiRequest(path, options = {}) {
     const err = new Error(parseApiError(payload, response.status));
     err.status = response.status;
     err.payload = payload;
+    err.retryAfter = Number(payload?.retry_after || 0);
+    err.code = payload?.code || "";
     throw err;
   }
 

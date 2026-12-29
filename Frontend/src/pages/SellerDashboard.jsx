@@ -6,6 +6,7 @@ import {
   Camera,
   Eye,
   FileText,
+  MessageSquare,
   Package,
   Pencil,
   Percent,
@@ -31,6 +32,7 @@ import {
   validatePayoutInput,
 } from "../components/PayoutFields";
 import BdPhoneInput from "../components/BdPhoneInput";
+import ChatInboxPanel from "../components/ChatInboxPanel";
 import ProductImageSlots from "../components/ProductImageSlots";
 import SellerKycPanel from "../components/SellerKycPanel";
 import ShareBondhonLoader from "../components/ShareBondhonLoader";
@@ -186,6 +188,9 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
     manufacturer: "",
     batch_number: "",
     expiry_date: "2028-06-01",
+    units_per_strip: "10",
+    unit_price: "",
+    strip_price: "",
     prescription_required: false,
     size: "L",
     color: "",
@@ -387,6 +392,9 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
         manufacturer: prodForm.manufacturer,
         batch_number: prodForm.batch_number,
         expiry_date: prodForm.expiry_date,
+        units_per_strip: prodForm.units_per_strip ? Number(prodForm.units_per_strip) : null,
+        unit_price: prodForm.unit_price ? String(prodForm.unit_price) : null,
+        strip_price: prodForm.strip_price ? String(prodForm.strip_price) : null,
         prescription_required: prodForm.prescription_required,
       };
     } else if (prodType === "CLOTHING") {
@@ -773,14 +781,30 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                   />
                 )}
               </div>
-              {seller && (
-                <p style={{ color: "var(--color-text-muted)", fontSize: "0.9rem", marginTop: 4 }}>
-                  <strong>{seller.shop_name}</strong> ({seller.business_type}) ·{" "}
-                  <span className={`status-pill ${seller.seller_status.toLowerCase()}`}>
-                    {seller.seller_status}
-                  </span>
-                </p>
-              )}
+              {seller && (() => {
+                const st = seller.seller_status;
+                const appliedAgeHrs = seller.applied_at
+                  ? (Date.now() - new Date(seller.applied_at).getTime()) / 3600000
+                  : 0;
+                const friendlyStatus =
+                  st === "APPROVED"
+                    ? tr("অনুমোদিত (Approved)", "Approved")
+                    : st === "REJECTED"
+                    ? tr("প্রত্যাখ্যাত (Denied)", "Denied / Rejected")
+                    : st === "SUSPENDED"
+                    ? tr("স্থগিত (Suspended)", "Suspended")
+                    : appliedAgeHrs >= 48
+                    ? tr("বিলম্বিত রিভিউ (Delayed)", "Pending — Delayed (>48h)")
+                    : tr("প্রক্রিয়াধীন (Processing)", "Pending — Processing");
+                return (
+                  <p style={{ color: "var(--color-text-muted)", fontSize: "0.9rem", marginTop: 4 }}>
+                    <strong>{seller.shop_name}</strong> ({seller.business_type}) ·{" "}
+                    <span className={`status-pill ${st.toLowerCase()}`}>
+                      {friendlyStatus}
+                    </span>
+                  </p>
+                );
+              })()}
             </div>
           </div>
           <button type="button" className="btn-outline" onClick={() => onNavigate("store")}>
@@ -811,6 +835,12 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
               badge: orders.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status)).length,
             },
             { id: "earnings", label: tr("কমিশন ও আয়", "Commissions & Earnings"), icon: Percent, badge: 0 },
+            {
+              id: "chat",
+              label: tr("মেসেজ / চ্যাট", "Messages"),
+              icon: MessageSquare,
+              badge: 0,
+            },
             {
               id: "wallet",
               label: tr("ওয়ালেট ও পেআউট", "Wallet & Payouts"),
@@ -1517,6 +1547,54 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                       <label>{tr("মেয়াদোত্তীর্ণের তারিখ *", "Expiry Date *")}</label>
                       <input type="date" required value={prodForm.expiry_date} onChange={(e) => setProdForm({ ...prodForm, expiry_date: e.target.value })} />
                     </div>
+                    <div className="form-field">
+                      <label>{tr("প্রতি পাতায় সংখ্যা (ট্যাবলেট/ক্যাপসুল)", "Units per Strip")}</label>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="10"
+                        value={prodForm.units_per_strip}
+                        onChange={(e) => setProdForm({ ...prodForm, units_per_strip: e.target.value })}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("একক দাম (প্রতি পিস ৳)", "Unit Price (৳ / piece)")}</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="2.00"
+                        value={prodForm.unit_price}
+                        onChange={(e) => {
+                          const u = e.target.value;
+                          const n = Number(prodForm.units_per_strip || 0);
+                          setProdForm({
+                            ...prodForm,
+                            unit_price: u,
+                            strip_price: u && n > 0 ? (Number(u) * n).toFixed(2) : prodForm.strip_price,
+                          });
+                        }}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label>{tr("পাতার দাম (স্ট্রিপ ৳)", "Strip Price (৳ / strip)")}</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="20.00"
+                        value={prodForm.strip_price}
+                        onChange={(e) => {
+                          const s = e.target.value;
+                          const n = Number(prodForm.units_per_strip || 0);
+                          setProdForm({
+                            ...prodForm,
+                            strip_price: s,
+                            unit_price: s && n > 0 ? (Number(s) / n).toFixed(2) : prodForm.unit_price,
+                          });
+                        }}
+                      />
+                    </div>
                     <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
                       <input type="checkbox" checked={prodForm.prescription_required} onChange={(e) => setProdForm({ ...prodForm, prescription_required: e.target.checked })} />
                       <span>{tr("প্রেসক্রিপশন আবশ্যক", "Prescription Required")}</span>
@@ -1876,6 +1954,14 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
             </div>
           );
         })()}
+
+        {/* ===================== TAB: DIRECT CHAT ===================== */}
+        {tab === "chat" && (
+          <div className="panel-card">
+            <h3 style={{ marginBottom: 12 }}>{tr("ক্রেতাদের সাথে সরাসরি চ্যাট", "Customer Messages")}</h3>
+            <ChatInboxPanel role="seller" onNotify={onNotify} />
+          </div>
+        )}
 
         {/* ===================== TAB: WALLET & PAYOUTS ===================== */}
         {tab === "wallet" && (

@@ -23,6 +23,9 @@ class MedicineDetails(UUIDModel):
     storage_instruction = models.TextField(blank=True, default="")
     dosage_form = models.CharField(max_length=100, blank=True, default="")
     strength = models.CharField(max_length=100, blank=True, default="")
+    units_per_strip = models.PositiveSmallIntegerField(null=True, blank=True)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    strip_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     prescription_required = models.BooleanField(default=False)
 
     class Meta:

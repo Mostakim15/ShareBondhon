@@ -20,10 +20,37 @@ class OrderItemSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class OrderShipmentTrackingEventSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    location = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
+    event_time = serializers.DateTimeField(read_only=True)
+
+
+class OrderShipmentSerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    courier_name = serializers.CharField(source="courier.name", read_only=True)
+    tracking_number = serializers.CharField(read_only=True)
+    tracking_url = serializers.SerializerMethodField()
+    shipment_status = serializers.CharField(read_only=True)
+    delivery_charge = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    booked_at = serializers.DateTimeField(read_only=True)
+    delivered_at = serializers.DateTimeField(read_only=True)
+    tracking_events = OrderShipmentTrackingEventSerializer(many=True, read_only=True)
+
+    def get_tracking_url(self, obj) -> str:
+        tmpl = (getattr(obj.courier, "tracking_url_template", "") or "").strip()
+        if tmpl and obj.tracking_number:
+            return tmpl.replace("{tracking_number}", obj.tracking_number)
+        return ""
+
+
 class SellerOrderSerializer(serializers.ModelSerializer):
     shop_name = serializers.CharField(source="seller.shop_name", read_only=True)
     order_number = serializers.CharField(source="order.order_number", read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
+    shipments = OrderShipmentSerializer(many=True, read_only=True)
 
     class Meta:
         model = SellerOrder
@@ -39,6 +66,7 @@ class SellerOrderSerializer(serializers.ModelSerializer):
             "seller_earning",
             "status",
             "items",
+            "shipments",
             "created_at",
         ]
         read_only_fields = fields

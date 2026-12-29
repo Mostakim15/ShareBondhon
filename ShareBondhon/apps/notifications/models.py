@@ -40,3 +40,71 @@ class NotificationPreference(UUIDModel):
 
     class Meta:
         db_table = "notification_preferences"
+
+
+class ChatThread(UUIDModel):
+    """Lightweight customer-to-seller direct messaging thread (optional product/order context)."""
+
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="customer_chat_threads",
+    )
+    seller = models.ForeignKey(
+        "sellers.SellerProfile",
+        on_delete=models.CASCADE,
+        related_name="chat_threads",
+    )
+    product = models.ForeignKey(
+        "products.Product",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="chat_threads",
+    )
+    order = models.ForeignKey(
+        "orders.Order",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="chat_threads",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "chat_threads"
+        ordering = ["-updated_at"]
+        indexes = [
+            models.Index(fields=["customer", "updated_at"], name="idx_chat_cust_upd"),
+            models.Index(fields=["seller", "updated_at"], name="idx_chat_seller_upd"),
+        ]
+
+    def __str__(self):
+        return f"Chat: {self.customer.email} <-> {self.seller.shop_name}"
+
+
+class ChatMessage(UUIDModel):
+    thread = models.ForeignKey(
+        ChatThread,
+        on_delete=models.CASCADE,
+        related_name="messages",
+    )
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_chat_messages",
+    )
+    body = models.TextField(max_length=2000)
+    is_read = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "chat_messages"
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["thread", "created_at"], name="idx_chat_msg_thread_time"),
+        ]
+
+    def __str__(self):
+        return f"Msg by {self.sender.email} at {self.created_at}"

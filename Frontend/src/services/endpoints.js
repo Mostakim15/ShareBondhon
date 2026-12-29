@@ -189,6 +189,22 @@ export const ordersApi = {
   sellerOrders: () => apiRequest("/orders/seller-orders/?page_size=200"),
 };
 
+// Direct Customer <-> Seller Chat (under notifications)
+export const chatApi = {
+  listThreads: () => apiRequest("/notifications/chat/threads/"),
+  openThread: ({ seller_id, product_id, order_id }) =>
+    apiRequest("/notifications/chat/threads/", {
+      method: "POST",
+      body: { seller_id, product_id, order_id },
+    }),
+  getMessages: (threadId) => apiRequest(`/notifications/chat/threads/${threadId}/messages/`),
+  sendMessage: (threadId, body) =>
+    apiRequest(`/notifications/chat/threads/${threadId}/messages/`, {
+      method: "POST",
+      body: { body },
+    }),
+};
+
 // [10] Payments
 export const paymentsApi = {
   initiate: (order, payment_method) =>

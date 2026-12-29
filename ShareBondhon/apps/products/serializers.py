@@ -107,6 +107,9 @@ class MedicineDetailsSerializer(serializers.ModelSerializer):
             "storage_instruction",
             "dosage_form",
             "strength",
+            "units_per_strip",
+            "unit_price",
+            "strip_price",
             "prescription_required",
         ]
 
@@ -121,6 +124,20 @@ class MedicineDetailsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"expiry_date": "Expiry date must be after manufacturing date."}
             )
+        units = attrs.get("units_per_strip")
+        unit_price = attrs.get("unit_price")
+        strip_price = attrs.get("strip_price")
+        if units is not None and units <= 0:
+            raise serializers.ValidationError({"units_per_strip": "Must be at least 1."})
+        if unit_price is not None and unit_price < Decimal("0.00"):
+            raise serializers.ValidationError({"unit_price": "Unit price cannot be negative."})
+        if strip_price is not None and strip_price < Decimal("0.00"):
+            raise serializers.ValidationError({"strip_price": "Strip price cannot be negative."})
+        # Auto-derive the missing price when units_per_strip is provided
+        if units and strip_price is not None and unit_price is None:
+            attrs["unit_price"] = (strip_price / Decimal(units)).quantize(Decimal("0.01"))
+        elif units and unit_price is not None and strip_price is None:
+            attrs["strip_price"] = (unit_price * Decimal(units)).quantize(Decimal("0.01"))
         return attrs
 
 

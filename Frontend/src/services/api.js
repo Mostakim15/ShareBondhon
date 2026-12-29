@@ -72,6 +72,9 @@ export function normalizeProduct(item) {
           expiryDate: item.medicine_details.expiry_date,
           strength: item.medicine_details.strength,
           dosageForm: item.medicine_details.dosage_form,
+          unitsPerStrip: item.medicine_details.units_per_strip,
+          unitPrice: item.medicine_details.unit_price != null ? Number(item.medicine_details.unit_price) : null,
+          stripPrice: item.medicine_details.strip_price != null ? Number(item.medicine_details.strip_price) : null,
           prescriptionRequired: item.medicine_details.prescription_required,
         }
       : null,

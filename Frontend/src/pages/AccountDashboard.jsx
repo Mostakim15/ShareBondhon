@@ -7,6 +7,7 @@ import {
   Heart,
   KeyRound,
   MapPin,
+  MessageSquare,
   Package,
   RotateCcw,
   Star,
@@ -16,6 +17,8 @@ import {
 } from "lucide-react";
 import AccountRefundsTab from "./AccountRefundsTab";
 import BdPhoneInput from "../components/BdPhoneInput";
+import ChatInboxPanel from "../components/ChatInboxPanel";
+import PasswordInput from "../components/PasswordInput";
 import {
   SearchInput,
   SeeMoreBar,
@@ -30,6 +33,7 @@ import { fmtDateTime } from "../utils/format";
 import {
   accountsApi,
   addressesApi,
+  chatApi,
   complaintsApi,
   notificationsApi,
   ordersApi,
@@ -45,7 +49,19 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
   const isBn = lang === "bn";
   const tr = (bn, en) => (isBn ? bn : en);
 
-  const [tab, setTab] = useState("orders");
+  const [tab, setTab] = useState(() => {
+    const p = new URLSearchParams(window.location.search).get("tab");
+    return p === "chat" ? "chat" : "orders";
+  });
+  const [chatThreadId, setChatThreadId] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("sb_open_chat_thread") || "";
+      if (saved) sessionStorage.removeItem("sb_open_chat_thread");
+      return saved;
+    } catch {
+      return "";
+    }
+  });
   const [loading, setLoading] = useState(false);
 
   // Data
@@ -319,6 +335,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
               ),
               icon: RotateCcw,
             },
+            { id: "chat", label: tr("মেসেজ / চ্যাট", "Messages"), icon: MessageSquare },
             { id: "complaints", label: tr(`অভিযোগ (${fmtDigits(complaints.length)})`, `Complaints (${complaints.length})`), icon: AlertCircle },
             {
               id: "notifications",
@@ -574,18 +591,104 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                     </div>
                     {trackingMap[ord.id] && (
                       <div className="demo-hint" style={{ marginTop: 10 }}>
-                        <strong>{tr("ট্র্যাকিং", "Tracking")} ({trackingMap[ord.id].order_status}):</strong>{" "}
-                        {(trackingMap[ord.id].history || [])
-                          .map(
-                            (h) =>
-                              `${h.new_status}${h.note ? ` (${h.note})` : ""}${h.created_at ? ` [${fmtDateTime(h.created_at, isBn)}]` : ""}`
-                          )
-                          .join(" → ") || tr("কোনো আপডেট নেই", "No updates yet")}
+                        <div style={{ marginBottom: 6 }}>
+                          <strong>{tr("ট্র্যাকিং স্ট্যাটাস", "Tracking Status")} ({trackingMap[ord.id].order_status}):</strong>{" "}
+                          {(trackingMap[ord.id].history || [])
+                            .map(
+                              (h) =>
+                                `${h.new_status}${h.note ? ` (${h.note})` : ""}${h.created_at ? ` [${fmtDateTime(h.created_at, isBn)}]` : ""}`
+                            )
+                            .join(" → ") || tr("কোনো আপডেট নেই", "No status updates yet")}
+                        </div>
+                        {(trackingMap[ord.id].shipments || []).length > 0 ? (
+                          (trackingMap[ord.id].shipments || []).map((sh) => (
+                            <div
+                              key={sh.id}
+                              style={{
+                                marginTop: 6,
+                                padding: "8px 10px",
+                                borderRadius: 8,
+                                background: "#fff",
+                                border: "1px solid #cbd5e1",
+                                fontSize: "0.82rem",
+                              }}
+                            >
+                              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                                <span>
+                                  <strong>{sh.courier_name}</strong> · #{sh.tracking_number}
+                                  {sh.shop_name ? ` (${sh.shop_name})` : ""}
+                                </span>
+                                <span className={`status-pill ${String(sh.shipment_status || "").toLowerCase()}`}>
+                                  {sh.shipment_status}
+                                </span>
+                              </div>
+                              {sh.tracking_url && (
+                                <a
+                                  href={sh.tracking_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ display: "inline-block", marginTop: 4, color: "#0f766e", fontWeight: 600 }}
+                                >
+                                  {tr("কুরিয়ার লাইভ ট্র্যাক করুন →", "Track on Courier Site →")}
+                                </a>
+                              )}
+                              {(sh.tracking_events || []).length > 0 && (
+                                <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                                  {sh.tracking_events.map((ev) => (
+                                    <li key={ev.id}>
+                                      <strong>{ev.status}</strong>
+                                      {ev.location ? ` — ${ev.location}` : ""}
+                                      {ev.description ? ` (${ev.description})` : ""}{" "}
+                                      <span className="numeric" style={{ color: "#64748b", fontSize: "0.75rem" }}>
+                                        [{fmtDateTime(ev.event_time, isBn)}]
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          ))
+                        ) : (
+                          <div style={{ fontSize: "0.8rem", color: "#64748b" }}>
+                            {tr(
+                              "কুরিয়ার বুকিং সম্পন্ন হলে এখানে লাইভ ট্র্যাকিং নম্বর ও আপডেট দেখা যাবে।",
+                              "Live courier tracking number and updates will appear here once booked."
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                     {ord.seller_orders?.map((so) => (
                       <div key={so.id} style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--color-border)", fontSize: "0.86rem" }}>
-                        <strong>{so.shop_name}</strong> · {tr("সাব-মোট:", "Subtotal:")} {fmtMoney(so.subtotal)}
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <div>
+                            <strong>{so.shop_name}</strong> · {tr("সাব-মোট:", "Subtotal:")} {fmtMoney(so.subtotal)}
+                            {so.shipments?.[0]?.tracking_number && (
+                              <span style={{ marginLeft: 8, fontSize: "0.76rem", color: "#0f766e" }}>
+                                ({so.shipments[0].courier_name}: #{so.shipments[0].tracking_number} · {so.shipments[0].shipment_status})
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            style={{ height: 28, fontSize: "0.74rem", padding: "0 10px" }}
+                            onClick={async () => {
+                              try {
+                                const th = await chatApi.openThread({
+                                  seller_id: so.seller,
+                                  order_id: ord.id,
+                                });
+                                setChatThreadId(th.id);
+                                setTab("chat");
+                              } catch (err) {
+                                onNotify(err.message, "error");
+                              }
+                            }}
+                          >
+                            <MessageSquare size={12} /> {tr("চ্যাট", "Chat Seller")}
+                          </button>
+                        </div>
                         {so.items?.map((it) => (
                           <div key={it.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
                             <span>• {it.product_title} × {fmtDigits(it.quantity)} ({fmtMoney(it.subtotal)})</span>
@@ -803,6 +906,14 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
             onSubmitted={loadData}
             onNotify={onNotify}
           />
+        )}
+
+        {/* সরাসরি ক্রেতা-বিক্রেতা চ্যাট */}
+        {tab === "chat" && (
+          <div className="panel-card">
+            <h3 style={{ marginBottom: 12 }}>{tr("বিক্রেতার সাথে সরাসরি চ্যাট", "Direct Messages")}</h3>
+            <ChatInboxPanel initialThreadId={chatThreadId} role="customer" onNotify={onNotify} />
+          </div>
         )}
 
         {/* অভিযোগ */}
@@ -1042,11 +1153,11 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                 </p>
                 <div className="form-field">
                   <label>{tr("নতুন পাসওয়ার্ড", "New Password")}</label>
-                  <input type="password" required minLength={8} value={pwForm.password} onChange={(e) => setPwForm({ ...pwForm, password: e.target.value })} />
+                  <PasswordInput required minLength={8} value={pwForm.password} onChange={(e) => setPwForm({ ...pwForm, password: e.target.value })} autoComplete="new-password" />
                 </div>
                 <div className="form-field">
                   <label>{tr("নিশ্চিত করুন", "Confirm Password")}</label>
-                  <input type="password" required minLength={8} value={pwForm.password_confirm} onChange={(e) => setPwForm({ ...pwForm, password_confirm: e.target.value })} />
+                  <PasswordInput required minLength={8} value={pwForm.password_confirm} onChange={(e) => setPwForm({ ...pwForm, password_confirm: e.target.value })} autoComplete="new-password" />
                 </div>
                 <button type="submit" className="btn-primary">{tr("পাসওয়ার্ড সেট করুন", "Set Password")}</button>
               </form>
@@ -1067,15 +1178,15 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                 <h3><KeyRound size={16} /> {tr("পাসওয়ার্ড পরিবর্তন", "Change Password")}</h3>
                 <div className="form-field">
                   <label>{tr("বর্তমান পাসওয়ার্ড", "Current Password")}</label>
-                  <input type="password" required value={pwForm.old_password} onChange={(e) => setPwForm({ ...pwForm, old_password: e.target.value })} />
+                  <PasswordInput required value={pwForm.old_password} onChange={(e) => setPwForm({ ...pwForm, old_password: e.target.value })} autoComplete="current-password" />
                 </div>
                 <div className="form-field">
                   <label>{tr("নতুন পাসওয়ার্ড", "New Password")}</label>
-                  <input type="password" required value={pwForm.password} onChange={(e) => setPwForm({ ...pwForm, password: e.target.value })} />
+                  <PasswordInput required value={pwForm.password} onChange={(e) => setPwForm({ ...pwForm, password: e.target.value })} autoComplete="new-password" />
                 </div>
                 <div className="form-field">
                   <label>{tr("নিশ্চিত করুন", "Confirm New Password")}</label>
-                  <input type="password" required value={pwForm.password_confirm} onChange={(e) => setPwForm({ ...pwForm, password_confirm: e.target.value })} />
+                  <PasswordInput required value={pwForm.password_confirm} onChange={(e) => setPwForm({ ...pwForm, password_confirm: e.target.value })} autoComplete="new-password" />
                 </div>
                 <button type="submit" className="btn-primary">{tr("পাসওয়ার্ড বদলান", "Update Password")}</button>
               </form>
