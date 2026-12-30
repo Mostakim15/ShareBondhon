@@ -45,9 +45,13 @@ def _init_sslcommerz_for_order(order, user, request):
             status=Payment.Status.PENDING,
         )
     tran_id = sslcommerz.build_transaction_id(payment)
-    backend_url = settings.BACKEND_URL
-    if not backend_url and request is not None:
+    if request is not None:
         backend_url = request.build_absolute_uri("/").rstrip("/")
+        # Respect reverse proxy HTTPS headers (e.g., Render / Cloudflare) when DEBUG=False
+        if not settings.DEBUG and request.META.get("HTTP_X_FORWARDED_PROTO") == "https":
+            backend_url = backend_url.replace("http://", "https://", 1)
+    else:
+        backend_url = settings.BACKEND_URL
 
     gw_response = sslcommerz.create_session(
         payment=payment,
@@ -183,7 +187,7 @@ def _frontend_payment_redirect(status_label: str, tran_id: str = "", order_numbe
         params["order"] = order_number
     if reason:
         params["reason"] = reason
-    return redirect(f"{settings.FRONTEND_URL}/account?{urlencode(params)}")
+    return redirect(f"{settings.FRONTEND_URL.rstrip('/')}/account?{urlencode(params)}")
 
 
 class PaymentInitiateView(APIView):
