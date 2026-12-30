@@ -5,7 +5,9 @@ import { Eye, EyeOff, Megaphone, Pencil, Trash2 } from "lucide-react";
 import {
   SearchInput,
   SeeMoreBar,
+  TimeSortSelect,
   matchSearch,
+  sortByTime,
   useListLimits,
 } from "../components/ListControls";
 import { OfferBannerPreview } from "../components/OfferBannerStrip";
@@ -34,6 +36,7 @@ export default function ManagerOffersTab({ onNotify }) {
   const [banners, setBanners] = useState([]);
   const [liveProducts, setLiveProducts] = useState([]);
   const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState("DESC");
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [imageFile, setImageFile] = useState(null);
@@ -147,8 +150,11 @@ export default function ManagerOffersTab({ onNotify }) {
     }
   };
 
-  const filtered = banners.filter((b) =>
-    matchSearch(search, [b.title, b.subtitle, b.badge_text, b.banner_type, b.target_type, b.target_value])
+  const filtered = sortByTime(
+    banners.filter((b) =>
+      matchSearch(search, [b.title, b.subtitle, b.badge_text, b.banner_type, b.target_type, b.target_value])
+    ),
+    sortOrder
   );
   const limit = getLimit("mgr_offers");
 
@@ -347,11 +353,14 @@ export default function ManagerOffersTab({ onNotify }) {
           <h3 style={{ margin: 0 }}>
             {tr("সকল অফার ও নোটিশ তালিকা", "All Offers & Notices")} ({fmtDigits(banners.length)})
           </h3>
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder={tr("শিরোনাম, ধরণ বা টার্গেট খুঁজুন...", "Search title, type, or target...")}
-          />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder={tr("শিরোনাম, ধরণ বা টার্গেট খুঁজুন...", "Search title, type, or target...")}
+            />
+            <TimeSortSelect value={sortOrder} onChange={setSortOrder} isBn={isBn} />
+          </div>
         </div>
 
         {filtered.length === 0 ? (

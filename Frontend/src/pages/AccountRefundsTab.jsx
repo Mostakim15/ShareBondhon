@@ -6,7 +6,9 @@ import BdPhoneInput from "../components/BdPhoneInput";
 import {
   SearchInput,
   SeeMoreBar,
+  TimeSortSelect,
   matchSearch,
+  sortByTime,
   useListLimits,
 } from "../components/ListControls";
 import { useLang } from "../context/LanguageContext";
@@ -48,6 +50,7 @@ export default function AccountRefundsTab({
   const [evidenceFile, setEvidenceFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState("DESC");
 
   useEffect(() => {
     if (preselectedOrderId) {
@@ -114,8 +117,11 @@ export default function AccountRefundsTab({
     }
   };
 
-  const filteredAppeals = appeals.filter((a) =>
-    matchSearch(search, [a.order_number, a.refund_category, a.reason, a.status, a.payout_method, a.amount])
+  const filteredAppeals = sortByTime(
+    appeals.filter((a) =>
+      matchSearch(search, [a.order_number, a.refund_category, a.reason, a.status, a.payout_method, a.amount])
+    ),
+    sortOrder
   );
   const limit = getLimit("acct_refunds");
 
@@ -252,11 +258,14 @@ export default function AccountRefundsTab({
           <h3 style={{ margin: 0 }}>
             {tr("আমার রিফান্ড আবেদনসমূহ", "My Refund Appeals")} ({fmtDigits(appeals.length)})
           </h3>
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder={tr("অর্ডার #, কারণ বা স্ট্যাটাস...", "Search order #, reason, status...")}
-          />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder={tr("অর্ডার #, কারণ বা স্ট্যাটাস...", "Search order #, reason, status...")}
+            />
+            <TimeSortSelect value={sortOrder} onChange={setSortOrder} isBn={isBn} />
+          </div>
         </div>
 
         {filteredAppeals.length === 0 ? (

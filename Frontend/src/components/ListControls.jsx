@@ -1,10 +1,80 @@
 // শেয়ার্ড সার্চ বার এবং Recent 5 + See More (+10) লিস্ট কন্ট্রোল (Seller ও Manager উভয়ের জন্য)
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Search } from "lucide-react";
+import { ArrowUpDown, ChevronDown, ChevronUp, Search } from "lucide-react";
 
 export const INITIAL_LIST_LIMIT = 5;
 export const LIST_LOAD_STEP = 10;
+
+// Extract timestamp safely from common backend date fields
+function extractTimestamp(item, getDate) {
+  if (!item) return 0;
+  const raw =
+    typeof getDate === "function"
+      ? getDate(item)
+      : item.created_at ||
+        item.applied_at ||
+        item.date_joined ||
+        item.updated_at ||
+        item.uploaded_at ||
+        item.booked_at ||
+        item.paid_at ||
+        item.processed_at ||
+        item.event_time ||
+        item.timestamp ||
+        0;
+  if (!raw) return 0;
+  const ms = new Date(raw).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+export function sortByTime(items = [], order = "DESC", getDate) {
+  if (!Array.isArray(items) || items.length <= 1) return items || [];
+  const mult = order === "ASC" ? 1 : -1;
+  return [...items].sort((a, b) => (extractTimestamp(a, getDate) - extractTimestamp(b, getDate)) * mult);
+}
+
+export function useTimeSort(defaultOrder = "DESC") {
+  const [orders, setOrders] = useState({});
+  const getSort = (key) => orders[key] ?? defaultOrder;
+  const setSort = (key, order) =>
+    setOrders((prev) => ({ ...prev, [key]: order === "ASC" ? "ASC" : "DESC" }));
+  return { getSort, setSort };
+}
+
+export function TimeSortSelect({ value = "DESC", onChange, isBn = true, style }) {
+  return (
+    <div style={{ position: "relative", display: "inline-flex", alignItems: "center", flexShrink: 0, ...style }}>
+      <ArrowUpDown
+        size={13}
+        style={{
+          position: "absolute",
+          left: 9,
+          color: "var(--color-text-subtle)",
+          pointerEvents: "none",
+        }}
+      />
+      <select
+        aria-label={isBn ? "সময় অনুযায়ী সাজান" : "Sort by time"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          height: 36,
+          borderRadius: 8,
+          border: "1px solid var(--color-border)",
+          padding: "0 10px 0 28px",
+          fontSize: "0.82rem",
+          background: "#fff",
+          color: "var(--color-text)",
+          cursor: "pointer",
+        }}
+      >
+        <option value="DESC">{isBn ? "নতুন আগে (DESC)" : "Newest first (DESC)"}</option>
+        <option value="ASC">{isBn ? "পুরোনো আগে (ASC)" : "Oldest first (ASC)"}</option>
+      </select>
+    </div>
+  );
+}
 
 export function matchSearch(query, fields = []) {
   const needle = (query || "").trim().toLowerCase();

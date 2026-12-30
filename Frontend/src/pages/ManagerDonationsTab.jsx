@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Banknote, Gift, MapPin, Package, Plus, Trash2 } from "lucide-react";
 import BdPhoneInput from "../components/BdPhoneInput";
-import { SearchInput, SeeMoreBar, matchSearch, useListLimits } from "../components/ListControls";
+import {
+  SearchInput,
+  SeeMoreBar,
+  TimeSortSelect,
+  matchSearch,
+  sortByTime,
+  useListLimits,
+} from "../components/ListControls";
 import { useLang } from "../context/LanguageContext";
 import { dashboardApi } from "../services/endpoints";
 import { fmtDateTime } from "../utils/format";
@@ -27,6 +34,7 @@ export default function ManagerDonationsTab({ donations = [], stats = {}, onChan
 
   const [typeFilter, setTypeFilter] = useState("ALL"); // ALL | MONEY | PRODUCT
   const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState("DESC");
   const [busyId, setBusyId] = useState(null);
   const { getLimit, showMore, resetLimit } = useListLimits();
 
@@ -83,19 +91,22 @@ export default function ManagerDonationsTab({ donations = [], stats = {}, onChan
     }
   };
 
-  const filtered = donations.filter((d) => {
-    if (typeFilter !== "ALL" && d.donation_type !== typeFilter) return false;
-    return matchSearch(search, [
-      d.reference_code,
-      d.donor_name,
-      d.phone,
-      d.purpose,
-      d.item_title,
-      d.pickup_address,
-      d.message,
-      d.status,
-    ]);
-  });
+  const filtered = sortByTime(
+    donations.filter((d) => {
+      if (typeFilter !== "ALL" && d.donation_type !== typeFilter) return false;
+      return matchSearch(search, [
+        d.reference_code,
+        d.donor_name,
+        d.phone,
+        d.purpose,
+        d.item_title,
+        d.pickup_address,
+        d.message,
+        d.status,
+      ]);
+    }),
+    sortOrder
+  );
 
   const handleStatus = async (id, status) => {
     setBusyId(id);
@@ -270,11 +281,14 @@ export default function ManagerDonationsTab({ donations = [], stats = {}, onChan
             <Gift size={18} color="var(--color-primary)" />
             {tr("অনুদান ব্যবস্থাপনা (টাকা ও পণ্য)", "Donations Management (Money & Items)")} ({fmtDigits(filtered.length)})
           </h3>
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder={tr("দাতা, ফোন, ঠিকানা বা রেফ...", "Search donor, phone, address, ref...")}
-          />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder={tr("দাতা, ফোন, ঠিকানা বা রেফ...", "Search donor, phone, address, ref...")}
+            />
+            <TimeSortSelect value={sortOrder} onChange={setSortOrder} isBn={isBn} />
+          </div>
         </div>
 
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>

@@ -5,7 +5,9 @@ import { Copy, Eye, FileText, RotateCcw, X } from "lucide-react";
 import {
   SearchInput,
   SeeMoreBar,
+  TimeSortSelect,
   matchSearch,
+  sortByTime,
   useListLimits,
 } from "../components/ListControls";
 import { useLang } from "../context/LanguageContext";
@@ -28,6 +30,7 @@ export default function ManagerRefundsTab({ appeals = [], onChanged, onNotify })
   const { getLimit, showMore, resetLimit } = useListLimits();
 
   const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState("DESC");
   const [filter, setFilter] = useState("ALL");
   const [reviewing, setReviewing] = useState(null);
   const [managerNote, setManagerNote] = useState("");
@@ -37,19 +40,22 @@ export default function ManagerRefundsTab({ appeals = [], onChanged, onNotify })
   const sumBy = (st) =>
     appeals.filter((a) => a.status === st).reduce((acc, a) => acc + Number(a.amount || 0), 0);
 
-  const filtered = appeals.filter((a) => {
-    if (filter !== "ALL" && a.status !== filter) return false;
-    return matchSearch(search, [
-      a.order_number,
-      a.customer_name,
-      a.customer_email,
-      a.refund_category,
-      a.reason,
-      a.payout_method,
-      a.payout_account,
-      a.status,
-    ]);
-  });
+  const filtered = sortByTime(
+    appeals.filter((a) => {
+      if (filter !== "ALL" && a.status !== filter) return false;
+      return matchSearch(search, [
+        a.order_number,
+        a.customer_name,
+        a.customer_email,
+        a.refund_category,
+        a.reason,
+        a.payout_method,
+        a.payout_account,
+        a.status,
+      ]);
+    }),
+    sortOrder
+  );
   const limit = getLimit("mgr_refund_appeals");
 
   const handleDecision = async (action) => {
@@ -106,11 +112,14 @@ export default function ManagerRefundsTab({ appeals = [], onChanged, onNotify })
             )}
           </p>
         </div>
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder={tr("অর্ডার #, ক্রেতা, কারণ বা নম্বর...", "Search order #, customer, reason...")}
-        />
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder={tr("অর্ডার #, ক্রেতা, কারণ বা নম্বর...", "Search order #, customer, reason...")}
+          />
+          <TimeSortSelect value={sortOrder} onChange={setSortOrder} isBn={isBn} />
+        </div>
       </div>
 
       <div className="detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", marginBottom: 14 }}>

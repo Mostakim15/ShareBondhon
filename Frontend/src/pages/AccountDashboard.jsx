@@ -22,8 +22,11 @@ import PasswordInput from "../components/PasswordInput";
 import {
   SearchInput,
   SeeMoreBar,
+  TimeSortSelect,
   matchSearch,
+  sortByTime,
   useListLimits,
+  useTimeSort,
 } from "../components/ListControls";
 import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { useAuth } from "../context/AuthContext";
@@ -116,6 +119,7 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
   const [complaintSearch, setComplaintSearch] = useState("");
   const [notifSearch, setNotifSearch] = useState("");
   const { getLimit, showMore, resetLimit } = useListLimits();
+  const { getSort, setSort } = useTimeSort("DESC");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -491,23 +495,31 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                 {tr("এখনো কোনো অর্ডার নেই।", "You have not placed any orders yet.")}
               </p>
             ) : (() => {
-              const filteredOrders = orders.filter((ord) =>
-                matchSearch(orderSearch, [
-                  ord.order_number,
-                  ord.order_status,
-                  ord.payment_status,
-                  ord.grand_total,
-                  ...(ord.seller_orders || []).map((so) => so.shop_name),
-                ])
+              const filteredOrders = sortByTime(
+                orders.filter((ord) =>
+                  matchSearch(orderSearch, [
+                    ord.order_number,
+                    ord.order_status,
+                    ord.payment_status,
+                    ord.grand_total,
+                    ...(ord.seller_orders || []).map((so) => so.shop_name),
+                  ])
+                ),
+                getSort("acct_orders")
               );
               const orderLimit = getLimit("acct_orders");
               return (
               <>
-              <div style={{ marginBottom: 12 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
                 <SearchInput
                   value={orderSearch}
                   onChange={setOrderSearch}
                   placeholder={tr("অর্ডার #, দোকান বা স্ট্যাটাস খুঁজুন...", "Search order #, shop, or status...")}
+                />
+                <TimeSortSelect
+                  value={getSort("acct_orders")}
+                  onChange={(v) => setSort("acct_orders", v)}
+                  isBn={isBn}
                 />
               </div>
               <div className="list-stack">
@@ -965,15 +977,25 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
               <h3 style={{ margin: 0 }}>{tr("আমার অভিযোগসমূহ", "My Complaints")}</h3>
-              <SearchInput
-                value={complaintSearch}
-                onChange={setComplaintSearch}
-                placeholder={tr("অভিযোগ খুঁজুন...", "Search complaints...")}
-              />
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <SearchInput
+                  value={complaintSearch}
+                  onChange={setComplaintSearch}
+                  placeholder={tr("অভিযোগ খুঁজুন...", "Search complaints...")}
+                />
+                <TimeSortSelect
+                  value={getSort("acct_complaints")}
+                  onChange={(v) => setSort("acct_complaints", v)}
+                  isBn={isBn}
+                />
+              </div>
             </div>
             {(() => {
-              const filteredComplaints = complaints.filter((c) =>
-                matchSearch(complaintSearch, [c.complaint_type, c.description, c.status, c.resolution])
+              const filteredComplaints = sortByTime(
+                complaints.filter((c) =>
+                  matchSearch(complaintSearch, [c.complaint_type, c.description, c.status, c.resolution])
+                ),
+                getSort("acct_complaints")
               );
               const compLimit = getLimit("acct_complaints");
               return (
@@ -1023,6 +1045,11 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
                   onChange={setNotifSearch}
                   placeholder={tr("নোটিফিকেশন খুঁজুন...", "Search notifications...")}
                 />
+                <TimeSortSelect
+                  value={getSort("acct_notifs")}
+                  onChange={(v) => setSort("acct_notifs", v)}
+                  isBn={isBn}
+                />
                 <button
                   type="button"
                   className="btn-outline"
@@ -1037,8 +1064,11 @@ export default function AccountDashboard({ onNotify, onNavigate, onRefreshCart }
               </div>
             </div>
             {(() => {
-              const filteredNotifs = notifications.filter((n) =>
-                matchSearch(notifSearch, [n.title, n.message])
+              const filteredNotifs = sortByTime(
+                notifications.filter((n) =>
+                  matchSearch(notifSearch, [n.title, n.message])
+                ),
+                getSort("acct_notifs")
               );
               const notifLimit = getLimit("acct_notifs");
               return (

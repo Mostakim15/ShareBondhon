@@ -17,7 +17,13 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { SeeMoreBar, useListLimits } from "../components/ListControls";
+import {
+  SeeMoreBar,
+  TimeSortSelect,
+  sortByTime,
+  useListLimits,
+  useTimeSort,
+} from "../components/ListControls";
 import ShareBondhonLoader from "../components/ShareBondhonLoader";
 import { PayoutDetailsGrid } from "../components/PayoutFields";
 import ManagerAutoShippingTab from "./ManagerAutoShippingTab";
@@ -84,6 +90,7 @@ export default function ManagerDashboard({
   const [payoutTransferRef, setPayoutTransferRef] = useState("");
   const [payoutManagerNote, setPayoutManagerNote] = useState("");
   const { getLimit, showMore, resetLimit } = useListLimits();
+  const { getSort, setSort } = useTimeSort("DESC");
   const matchQ = (q, fields) => {
     const needle = (q || "").trim().toLowerCase();
     if (!needle) return true;
@@ -694,6 +701,11 @@ export default function ManagerDashboard({
                   <option value="MANAGER">MANAGER</option>
                   <option value="ADMIN">ADMIN</option>
                 </select>
+                <TimeSortSelect
+                  value={getSort("mgr_users")}
+                  onChange={(v) => setSort("mgr_users", v)}
+                  isBn={isBn}
+                />
                 <button type="submit" className="btn-primary" style={{ height: 36 }}>
                   {tr("খুঁজুন", "Search")}
                 </button>
@@ -713,7 +725,7 @@ export default function ManagerDashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {users.slice(0, getLimit("mgr_users")).map((u) => (
+                  {sortByTime(users, getSort("mgr_users")).slice(0, getLimit("mgr_users")).map((u) => (
                     <tr
                       key={u.id}
                       className="clickable-row"
@@ -767,8 +779,11 @@ export default function ManagerDashboard({
         )}
 
         {tab === "sellers" && (() => {
-          const filteredSellers = sellers.filter((s) =>
-            matchQ(sellerSearch, [s.shop_name, s.email, s.business_type, s.seller_status])
+          const filteredSellers = sortByTime(
+            sellers.filter((s) =>
+              matchQ(sellerSearch, [s.shop_name, s.email, s.business_type, s.seller_status])
+            ),
+            getSort("mgr_sellers")
           );
           const sellerLimit = getLimit("mgr_sellers");
           return (
@@ -782,6 +797,7 @@ export default function ManagerDashboard({
                 placeholder={tr("দোকান, ইমেইল বা স্ট্যাটাস খুঁজুন...", "Search shop, email, status...")}
                 style={{ height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 12px", minWidth: 230 }}
               />
+              <TimeSortSelect value={getSort("mgr_sellers")} onChange={(v) => setSort("mgr_sellers", v)} isBn={isBn} />
             </div>
             <div className="table-wrap">
               <table className="data-table">
@@ -865,8 +881,11 @@ export default function ManagerDashboard({
         })()}
 
         {tab === "products" && (() => {
-          const filteredPending = pendingProducts.filter((p) =>
-            matchQ(productSearch, [p.title, p.shop_name, p.category_name, p.status])
+          const filteredPending = sortByTime(
+            pendingProducts.filter((p) =>
+              matchQ(productSearch, [p.title, p.shop_name, p.category_name, p.status])
+            ),
+            getSort("mgr_products")
           );
           const pendingLimit = getLimit("mgr_products");
           return (
@@ -880,6 +899,7 @@ export default function ManagerDashboard({
                 placeholder={tr("পণ্য, বিক্রেতা বা ক্যাটাগরি খুঁজুন...", "Search product, seller, category...")}
                 style={{ height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 12px", minWidth: 230 }}
               />
+              <TimeSortSelect value={getSort("mgr_products")} onChange={(v) => setSort("mgr_products", v)} isBn={isBn} />
             </div>
             {pendingProducts.length === 0 ? (
               <p style={{ color: "var(--color-text-muted)" }}>
@@ -1007,8 +1027,11 @@ export default function ManagerDashboard({
         )}
 
         {tab === "payments" && (() => {
-          const filteredPayments = payments.filter((pay) =>
-            matchQ(paymentSearch, [pay.order_number, pay.customer_name, pay.customer_email, pay.payment_method, pay.status])
+          const filteredPayments = sortByTime(
+            payments.filter((pay) =>
+              matchQ(paymentSearch, [pay.order_number, pay.customer_name, pay.customer_email, pay.payment_method, pay.status])
+            ),
+            getSort("mgr_payments")
           );
           const payLimit = getLimit("mgr_payments");
           return (
@@ -1022,6 +1045,7 @@ export default function ManagerDashboard({
                 placeholder={tr("অর্ডার #, ক্রেতা, মেথড বা স্ট্যাটাস...", "Search order #, customer, method...")}
                 style={{ height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 12px", minWidth: 230 }}
               />
+              <TimeSortSelect value={getSort("mgr_payments")} onChange={(v) => setSort("mgr_payments", v)} isBn={isBn} />
             </div>
             <div className="table-wrap">
               <table className="data-table">
@@ -1098,18 +1122,21 @@ export default function ManagerDashboard({
               .filter((p) => p.status === st)
               .reduce((acc, p) => acc + Number(p.amount || 0), 0);
           const countStatus = (st) => payoutRequests.filter((p) => p.status === st).length;
-          const filteredPayouts = payoutRequests.filter((po) => {
-            if (payoutFilter !== "ALL" && po.status !== payoutFilter) return false;
-            return matchQ(payoutSearch, [
-              po.payout_number,
-              po.shop_name,
-              po.seller_email,
-              po.payment_method,
-              po.account_reference,
-              po.transfer_reference,
-              po.status,
-            ]);
-          });
+          const filteredPayouts = sortByTime(
+            payoutRequests.filter((po) => {
+              if (payoutFilter !== "ALL" && po.status !== payoutFilter) return false;
+              return matchQ(payoutSearch, [
+                po.payout_number,
+                po.shop_name,
+                po.seller_email,
+                po.payment_method,
+                po.account_reference,
+                po.transfer_reference,
+                po.status,
+              ]);
+            }),
+            getSort("mgr_payouts")
+          );
           const openPayoutReview = (po) => {
             setReviewingPayout(po);
             setPayoutTransferRef(po.transfer_reference || "");
@@ -1135,6 +1162,7 @@ export default function ManagerDashboard({
                   placeholder={tr("পেআউট #, দোকান, মেথড বা TrxID...", "Search payout #, shop, method, TrxID...")}
                   style={{ height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 12px", minWidth: 230 }}
                 />
+                <TimeSortSelect value={getSort("mgr_payouts")} onChange={(v) => setSort("mgr_payouts", v)} isBn={isBn} />
               </div>
 
               <div className="detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", marginBottom: 14 }}>
@@ -1335,6 +1363,7 @@ export default function ManagerDashboard({
                   placeholder={tr("অর্ডার #, ক্রেতা, সেলার বা পণ্য...", "Search order #, customer, seller, item...")}
                   style={{ height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 12px", minWidth: 230 }}
                 />
+                <TimeSortSelect value={getSort("mgr_fulfill")} onChange={(v) => setSort("mgr_fulfill", v)} isBn={isBn} />
               </div>
 
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
@@ -1361,23 +1390,26 @@ export default function ManagerDashboard({
                   {tr("এখনো কোনো অর্ডার নেই।", "No orders to fulfill yet.")}
                 </p>
               ) : (() => {
-                const filteredFulfill = fulfillments.filter((f) => {
-                  if (fulfillmentFilter === "PLACED" && ["SHIPPED", "DELIVERED", "CANCELLED"].includes(f.fulfillment_status)) return false;
-                  if (fulfillmentFilter === "SHIPPED" && f.fulfillment_status !== "SHIPPED") return false;
-                  if (fulfillmentFilter === "DELIVERED" && f.fulfillment_status !== "DELIVERED") return false;
-                  return matchQ(fulfillmentSearch, [
-                    f.order_number,
-                    f.customer?.name,
-                    f.customer?.email,
-                    f.customer?.phone,
-                    f.drop_address?.district,
-                    f.drop_address?.area,
-                    f.seller?.shop_name,
-                    f.seller?.pickup_address?.district,
-                    f.shipment?.tracking_number,
-                    ...(f.items || []).map((i) => i.product_title),
-                  ]);
-                });
+                const filteredFulfill = sortByTime(
+                  fulfillments.filter((f) => {
+                    if (fulfillmentFilter === "PLACED" && ["SHIPPED", "DELIVERED", "CANCELLED"].includes(f.fulfillment_status)) return false;
+                    if (fulfillmentFilter === "SHIPPED" && f.fulfillment_status !== "SHIPPED") return false;
+                    if (fulfillmentFilter === "DELIVERED" && f.fulfillment_status !== "DELIVERED") return false;
+                    return matchQ(fulfillmentSearch, [
+                      f.order_number,
+                      f.customer?.name,
+                      f.customer?.email,
+                      f.customer?.phone,
+                      f.drop_address?.district,
+                      f.drop_address?.area,
+                      f.seller?.shop_name,
+                      f.seller?.pickup_address?.district,
+                      f.shipment?.tracking_number,
+                      ...(f.items || []).map((i) => i.product_title),
+                    ]);
+                  }),
+                  getSort("mgr_fulfill")
+                );
                 const fulfillLimit = getLimit("mgr_fulfill");
                 return (
                 <>
@@ -1512,10 +1544,14 @@ export default function ManagerDashboard({
                   placeholder={tr("ট্র্যাকিং # বা কুরিয়ার খুঁজুন...", "Search tracking # or courier...")}
                   style={{ height: 34, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 10px", minWidth: 190 }}
                 />
+                <TimeSortSelect value={getSort("mgr_shipments")} onChange={(v) => setSort("mgr_shipments", v)} isBn={isBn} style={{ height: 34 }} />
               </div>
               {(() => {
                 const filteredCouriers = couriers.filter((c) => matchQ(shippingSearch, [c.name, c.slug]));
-                const filteredShipments = shipments.filter((sh) => matchQ(shippingSearch, [sh.tracking_number, sh.courier_name, sh.shipment_status]));
+                const filteredShipments = sortByTime(
+                  shipments.filter((sh) => matchQ(shippingSearch, [sh.tracking_number, sh.courier_name, sh.shipment_status])),
+                  getSort("mgr_shipments")
+                );
                 const courLimit = getLimit("mgr_couriers");
                 const shipLimit = getLimit("mgr_shipments");
                 return (
@@ -1578,8 +1614,11 @@ export default function ManagerDashboard({
         )}
 
         {tab === "complaints" && (() => {
-          const filteredComplaints = complaints.filter((c) =>
-            matchQ(complaintSearch, [c.complaint_type, c.description, c.status])
+          const filteredComplaints = sortByTime(
+            complaints.filter((c) =>
+              matchQ(complaintSearch, [c.complaint_type, c.description, c.status])
+            ),
+            getSort("mgr_complaints")
           );
           const compLimit = getLimit("mgr_complaints");
           return (
@@ -1593,6 +1632,7 @@ export default function ManagerDashboard({
                 placeholder={tr("ধরণ, বিবরণ বা স্ট্যাটাস খুঁজুন...", "Search type, description, status...")}
                 style={{ height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 12px", minWidth: 230 }}
               />
+              <TimeSortSelect value={getSort("mgr_complaints")} onChange={(v) => setSort("mgr_complaints", v)} isBn={isBn} />
             </div>
             <div className="list-stack">
               {filteredComplaints.slice(0, compLimit).map((c) => (
@@ -1674,8 +1714,11 @@ export default function ManagerDashboard({
         )}
 
         {tab === "audit" && (() => {
-          const filteredAudit = auditLogs.filter((log) =>
-            matchQ(auditSearch, [log.action, log.target_type, log.actor_email])
+          const filteredAudit = sortByTime(
+            auditLogs.filter((log) =>
+              matchQ(auditSearch, [log.action, log.target_type, log.actor_email])
+            ),
+            getSort("mgr_audit")
           );
           const auditLimit = getLimit("mgr_audit");
           return (
@@ -1689,6 +1732,7 @@ export default function ManagerDashboard({
                 placeholder={tr("অ্যাকশন, টার্গেট বা ইমেইল খুঁজুন...", "Search action, target, actor...")}
                 style={{ height: 36, borderRadius: 8, border: "1px solid var(--color-border)", padding: "0 12px", minWidth: 230 }}
               />
+              <TimeSortSelect value={getSort("mgr_audit")} onChange={(v) => setSort("mgr_audit", v)} isBn={isBn} />
             </div>
             <div className="table-wrap">
               <table className="data-table">

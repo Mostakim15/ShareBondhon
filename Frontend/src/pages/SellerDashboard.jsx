@@ -21,8 +21,11 @@ import {
 import {
   SearchInput,
   SeeMoreBar,
+  TimeSortSelect,
   matchSearch,
+  sortByTime,
   useListLimits,
+  useTimeSort,
 } from "../components/ListControls";
 import {
   EMPTY_PAYOUT_DETAILS,
@@ -131,6 +134,7 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
   const [earningSearch, setEarningSearch] = useState("");
   const [walletSearch, setWalletSearch] = useState("");
   const { getLimit, showMore, resetLimit } = useListLimits();
+  const { getSort, setSort } = useTimeSort("DESC");
 
   const [seller, setSeller] = useState(null);
   const [products, setProducts] = useState([]);
@@ -895,8 +899,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
         {tab === "overview" && (
           <>
             {warnings.length > 0 && (() => {
-              const filteredWarnings = warnings.filter((w) =>
-                matchSearch(warningSearch, [w.warning_type, w.message])
+              const filteredWarnings = sortByTime(
+                warnings.filter((w) =>
+                  matchSearch(warningSearch, [w.warning_type, w.message])
+                ),
+                getSort("warnings")
               );
               const warnLimit = getLimit("warnings");
               return (
@@ -912,6 +919,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                       value={warningSearch}
                       onChange={setWarningSearch}
                       placeholder={tr("মন্তব্য বা ধরণ খুঁজুন...", "Search remark or type...")}
+                    />
+                    <TimeSortSelect
+                      value={getSort("warnings")}
+                      onChange={(v) => setSort("warnings", v)}
+                      isBn={isBn}
                     />
                   </div>
                   <div className="list-stack">
@@ -1141,8 +1153,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
         {tab === "products" && (
           <>
             {!showAddProduct ? (() => {
-              const filteredProducts = products.filter((p) =>
-                matchSearch(productSearch, [p.title, p.status, p.category_name, p.brand, p.price])
+              const filteredProducts = sortByTime(
+                products.filter((p) =>
+                  matchSearch(productSearch, [p.title, p.status, p.category_name, p.brand, p.price])
+                ),
+                getSort("products")
               );
               const prodLimit = getLimit("products");
               return (
@@ -1156,6 +1171,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                       value={productSearch}
                       onChange={setProductSearch}
                       placeholder={tr("পণ্যের নাম বা স্ট্যাটাস খুঁজুন...", "Search product or status...")}
+                    />
+                    <TimeSortSelect
+                      value={getSort("products")}
+                      onChange={(v) => setSort("products", v)}
+                      isBn={isBn}
                     />
                     <button
                       type="button"
@@ -1748,8 +1768,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
 
         {/* ===================== TAB: INVENTORY ===================== */}
         {tab === "inventory" && (() => {
-          const filteredInv = inventory.filter((inv) =>
-            matchSearch(inventorySearch, [inv.product_title, inv.available_quantity, inv.reserved_quantity])
+          const filteredInv = sortByTime(
+            inventory.filter((inv) =>
+              matchSearch(inventorySearch, [inv.product_title, inv.available_quantity, inv.reserved_quantity])
+            ),
+            getSort("inventory")
           );
           const invLimit = getLimit("inventory");
           return (
@@ -1760,6 +1783,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                   value={inventorySearch}
                   onChange={setInventorySearch}
                   placeholder={tr("পণ্যের নাম খুঁজুন...", "Search product name...")}
+                />
+                <TimeSortSelect
+                  value={getSort("inventory")}
+                  onChange={(v) => setSort("inventory", v)}
+                  isBn={isBn}
                 />
               </div>
               <div className="list-stack">
@@ -1819,8 +1847,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
 
         {/* ===================== TAB: ORDERS ===================== */}
         {tab === "orders" && (() => {
-          const filteredOrders = orders.filter((so) =>
-            matchSearch(orderSearch, [so.order_number, so.status, so.subtotal, so.seller_earning])
+          const filteredOrders = sortByTime(
+            orders.filter((so) =>
+              matchSearch(orderSearch, [so.order_number, so.status, so.subtotal, so.seller_earning])
+            ),
+            getSort("orders")
           );
           const orderLimit = getLimit("orders");
           return (
@@ -1831,6 +1862,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                   value={orderSearch}
                   onChange={setOrderSearch}
                   placeholder={tr("অর্ডার # বা স্ট্যাটাস খুঁজুন...", "Search order # or status...")}
+                />
+                <TimeSortSelect
+                  value={getSort("orders")}
+                  onChange={(v) => setSort("orders", v)}
+                  isBn={isBn}
                 />
               </div>
               <div className="table-wrap">
@@ -1884,8 +1920,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
           const pendingEarn = sumBy("PENDING", "seller_earning");
           const pendingComm = sumBy("PENDING", "commission_amount");
           const reversedEarn = sumBy("REVERSED", "seller_earning");
-          const filteredEarnings = earnings.filter((e) =>
-            matchSearch(earningSearch, [e.status, e.sale_amount, e.rate_snapshot, e.commission_amount, e.seller_earning])
+          const filteredEarnings = sortByTime(
+            earnings.filter((e) =>
+              matchSearch(earningSearch, [e.status, e.sale_amount, e.rate_snapshot, e.commission_amount, e.seller_earning])
+            ),
+            getSort("earnings")
           );
           const earnLimit = getLimit("earnings");
           return (
@@ -1896,6 +1935,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                   value={earningSearch}
                   onChange={setEarningSearch}
                   placeholder={tr("স্ট্যাটাস, বিক্রয় বা আয় খুঁজুন...", "Search status, sale, earning...")}
+                />
+                <TimeSortSelect
+                  value={getSort("earnings")}
+                  onChange={(v) => setSort("earnings", v)}
+                  isBn={isBn}
                 />
               </div>
               <div className="detail-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", marginBottom: 14 }}>
@@ -2129,6 +2173,11 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
                   onChange={setWalletSearch}
                   placeholder={tr("পেআউট #, মেথড, নম্বর বা ধরণ...", "Search payout #, method, account, type...")}
                 />
+                <TimeSortSelect
+                  value={getSort("wallet")}
+                  onChange={(v) => setSort("wallet", v)}
+                  isBn={isBn}
+                />
               </div>
 
               {/* সহজ ফিল্টার বাটন: সব / উত্তোলন / আয় (Add Money) */}
@@ -2162,18 +2211,24 @@ export default function SellerDashboard({ onNotify, onNavigate }) {
               </div>
 
               {(() => {
-                const filteredPayouts = payouts.filter((p) =>
-                  matchSearch(walletSearch, [
-                    p.payout_number,
-                    p.payment_method,
-                    p.account_reference,
-                    p.status,
-                    p.amount,
-                    p.transfer_reference,
-                  ])
+                const filteredPayouts = sortByTime(
+                  payouts.filter((p) =>
+                    matchSearch(walletSearch, [
+                      p.payout_number,
+                      p.payment_method,
+                      p.account_reference,
+                      p.status,
+                      p.amount,
+                      p.transfer_reference,
+                    ])
+                  ),
+                  getSort("wallet")
                 );
-                const filteredTxs = visibleTxs.filter((tx) =>
-                  matchSearch(walletSearch, [tx.transaction_type, tx.status, tx.amount])
+                const filteredTxs = sortByTime(
+                  visibleTxs.filter((tx) =>
+                    matchSearch(walletSearch, [tx.transaction_type, tx.status, tx.amount])
+                  ),
+                  getSort("wallet")
                 );
                 const poLimit = getLimit("wallet_payouts");
                 const txLimit = getLimit("wallet_txs");
