@@ -222,3 +222,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local / generated / non-source project artifacts (keep on disk, exclude from GitHub)
+paper/
+presentation/
+Frontend/brand-archive/
+ShareBondhon/media/
+ShareBondhon/static/
+ShareBondhon/SWAGGER_TESTING_GUIDE.txt
+
+# Node / frontend build output
+node_modules/
+dist/
+
+# SQLite WAL / SHM sidecar files
+db.sqlite3-wal
+db.sqlite3-shm
+
+# OS / temporary / backup files
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.log.*

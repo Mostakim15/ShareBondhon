@@ -223,3 +223,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Runtime uploads, collectstatic output & local notes
+/media/
+/static/
+/SWAGGER_TESTING_GUIDE.txt
